@@ -1360,8 +1360,55 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
     pendingSelectRef.current = null;
     const c = camRef.current;
     const p = propsRef.current;
+    /** Slepen = camera verschuiven. In vergrendelde stand is dat het enige gebaar. */
+    const startPan = (emptyClick = false) => {
+      wasEmptyClickRef.current = emptyClick;
+      gRef.current = { k: "pan", sx: sp.x, sy: sp.y, lx: sp.x, ly: sp.y };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      doBusy(true);
+    };
     // clicking the canvas closes the object picker menu
     handlersRef.current.onObjectMenuOpenChange(false);
+
+    // multi-touch bookkeeping: record this pointer; a second finger becomes a
+    // pinch (zoom + pan), overriding whatever single-finger gesture is active.
+    // Dit moet vóór alle selectie-/draglogica: anders slokt een tweede vinger
+    // die op een element, gewas of handle landt de selectie op en start de
+    // pinch nooit (met de pointer-tool voelt zoomen dan raar/verspringend).
+    ptrsRef.current.set(e.pointerId, sp);
+    if (ptrsRef.current.size === 2) {
+      // pinch is geen tik: uitgestelde selectie vervalt
+      pendingSelectRef.current = null;
+      const ids = [...ptrsRef.current.keys()] as [number, number];
+      const p1 = ptrsRef.current.get(ids[0])!;
+      const p2 = ptrsRef.current.get(ids[1])!;
+      // Beide vingers vasthouden, ook als de eerste op een element begon.
+      for (const pid of ids) {
+        try {
+          e.currentTarget.setPointerCapture(pid);
+        } catch {
+          // pointer kan inmiddels losgelaten zijn; pinch werkt alsnog met de
+          // bewegingen die we nog ontvangen.
+        }
+      }
+      gRef.current = {
+        k: "pinch",
+        ids,
+        mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
+        startDist: Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+        cam: c,
+      };
+      // discard any in-progress single-finger draft so no ghost lingers
+      draftRef.current.clear();
+      gaasDraftRef.current.clear();
+      cropDraftRef.current.clear();
+      guidesRef.current = { v: [], h: [] };
+      cropGuidesRef.current = { v: [], h: [] };
+      wasEmptyClickRef.current = false;
+      doBusy(true);
+      return;
+    }
+    if (ptrsRef.current.size > 1) return; // ignore extra fingers beyond the pinch
 
     // Naamlabels winnen altijd: ook van gewassen of handles eronder.
     const chipHit = hitVeldChip(sp);
@@ -1377,6 +1424,7 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
         e.currentTarget.setPointerCapture(e.pointerId);
       }
       animateToElement(chipHit);
+      if (p.locked) startPan();
       return;
     }
 
@@ -1441,37 +1489,11 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
         }
         return false;
       };
-      if (pickOther()) return;
+      if (pickOther()) {
+        if (p.locked) startPan();
+        return;
+      }
     }
-
-    // multi-touch bookkeeping: record this pointer; a second finger becomes a
-    // pinch (zoom + pan), overriding whatever single-finger gesture is active.
-    ptrsRef.current.set(e.pointerId, sp);
-    if (ptrsRef.current.size === 2) {
-      // pinch is geen tik: uitgestelde selectie vervalt
-      pendingSelectRef.current = null;
-      const ids = [...ptrsRef.current.keys()] as [number, number];
-      const p1 = ptrsRef.current.get(ids[0])!;
-      const p2 = ptrsRef.current.get(ids[1])!;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      gRef.current = {
-        k: "pinch",
-        ids,
-        mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
-        startDist: Math.max(1, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
-        cam: c,
-      };
-      // discard any in-progress single-finger draft so no ghost lingers
-      draftRef.current.clear();
-      gaasDraftRef.current.clear();
-      cropDraftRef.current.clear();
-      guidesRef.current = { v: [], h: [] };
-      cropGuidesRef.current = { v: [], h: [] };
-      wasEmptyClickRef.current = false;
-      doBusy(true);
-      return;
-    }
-    if (ptrsRef.current.size > 1) return; // ignore extra fingers beyond the pinch
 
     // middle mouse always pans
     if (e.button === 1) {
@@ -1492,7 +1514,10 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
       return;
     }
     if (p.tool === "frame") {
-      if (propsRef.current.locked) return;
+      if (p.locked) {
+        startPan();
+        return;
+      }
       const start = screenToWorld(sp, c);
       gRef.current = { k: "frame", start, end: start };
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1500,7 +1525,10 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
       return;
     }
     if (p.tool === "crop") {
-      if (propsRef.current.locked) return;
+      if (p.locked) {
+        startPan();
+        return;
+      }
       // Een stuk gewas zetten: sleep een rechthoek (mag vanuit/in een bed
       // starten; bij loslaten wordt het bed onder start óf eind gebruikt).
       const start = screenToWorld(sp, c);
@@ -1515,7 +1543,10 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
       return;
     }
     if (p.tool === "gaas") {
-      if (propsRef.current.locked) return;
+      if (p.locked) {
+        startPan();
+        return;
+      }
       const start = screenToWorld(sp, c);
       gRef.current = { k: "ga", start, end: start };
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1553,7 +1584,10 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
     if (p.tool === "select") {
       if (cropHandleHit && !dirH) {
         handlersRef.current.onSelectCrop(cropHandleHit.a.instanceId);
-        if (propsRef.current.locked) return;
+        if (p.locked) {
+          startPan();
+          return;
+        }
         gRef.current = {
           k: "cropResize",
           eId: bedSel!.id,
@@ -1572,7 +1606,10 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
           const el = p.elements.find((e) => e.id === id)!;
           origins.set(id, rOf(el));
         }
-        if (propsRef.current.locked) return;
+        if (p.locked) {
+          startPan();
+          return;
+        }
         gRef.current = {
           k: "groupResize",
           ids: p.selectedIds,
@@ -1595,9 +1632,13 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
             handlersRef.current.onSelectCrop(null);
           }, p.selectedIds.includes(endHit.id))
         ) {
+          if (p.locked) startPan();
           return;
         }
-        if (propsRef.current.locked) return;
+        if (p.locked) {
+          startPan();
+          return;
+        }
         gRef.current = { k: "gaasEnd", id: endHit.id, end: endHit.end, origin: gel.gaas! };
         e.currentTarget.setPointerCapture(e.pointerId);
         doBusy(true);
@@ -1606,7 +1647,10 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
       const objHit = hitObjectElement(screenToWorld(sp, c));
       if (objHit) {
         if (p.selectedIds.includes(objHit.id)) {
-          if (propsRef.current.locked) return;
+          if (p.locked) {
+            startPan();
+            return;
+          }
           const origins = new Map<string, R>();
           origins.set(objHit.id, rOf(objHit));
           gRef.current = { k: "groupDrag", ids: [objHit.id], sp, origins, leadId: objHit.id };
@@ -1622,10 +1666,14 @@ const startObjectDrag = (def: GardenObjectDef, e: React.PointerEvent) => {
               }
             }, false)
           ) {
+            if (p.locked) startPan();
             return;
           }
           const origin = rOf(objHit);
-          if (propsRef.current.locked) return;
+          if (p.locked) {
+            startPan();
+            return;
+          }
 gRef.current = { k: "drag", id: objHit.id, sp, origin };
         }
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -1651,12 +1699,19 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
               false
             )
           ) {
+            if (p.locked) startPan();
             return;
           }
-          if (propsRef.current.locked) return;
+          if (p.locked) {
+            startPan();
+            return;
+          }
           return;
         }
-        if (propsRef.current.locked) return;
+        if (p.locked) {
+          startPan();
+          return;
+        }
         if (sameCrop) {
           // Al geselecteerd: vasthouden en een gewas-drag starten. Deselecteren
           // gebeurt pas bij tik-up (met dubbelklik-tolerantie), zodat dubbel-
@@ -1700,9 +1755,13 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
               handlersRef.current.onSelectCrop(sameCrop ? null : cHit.instanceId);
             }, false)
           ) {
+            if (p.locked) startPan();
             return;
           }
-          if (propsRef.current.locked) return;
+          if (p.locked) {
+            startPan();
+            return;
+          }
           gRef.current = {
             k: "cropDrag",
             eId: hit.id,
@@ -1742,13 +1801,17 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
             }
           }, false)
         ) {
+          if (p.locked) startPan();
           return;
         }
         e.currentTarget.setPointerCapture(e.pointerId);
         doBusy(false);
         return;
       }
-      if (propsRef.current.locked) return;
+      if (p.locked) {
+        startPan();
+        return;
+      }
       if (p.selectedIds.length > 1 || isMulti) {
         // al geselecteerd veld (met inhoud) of multi-selectie: alles meenemen
         const ids = p.selectedIds.length > 1 ? p.selectedIds : members;
@@ -1768,6 +1831,11 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
     }
     // empty space: on touch, dragging pans the view (a plain tap deselects);
     // on mouse it stays a selection box (marquee). A plain click deselects.
+    // In vergrendelde stand pant ook de muis vanaf lege ruimte.
+    if (p.locked) {
+      startPan(true);
+      return;
+    }
     if (e.pointerType === "touch") {
       wasEmptyClickRef.current = true;
       gRef.current = { k: "pan", sx: sp.x, sy: sp.y, lx: sp.x, ly: sp.y };

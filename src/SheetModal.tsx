@@ -143,7 +143,10 @@ export function SheetModal({
   };
   const onGripMove = (e: React.PointerEvent) => {
     if (!dragging) return;
-    const next = Math.max(0, e.clientY - dragStartY.current);
+    // Begrens de sleep tot de hoogte van de sheet, zodat hij niet eindeloos
+    // mee naar beneden blijft bewegen.
+    const travel = Math.max(0, sheetRef.current?.offsetHeight ?? 0);
+    const next = Math.min(travel, Math.max(0, e.clientY - dragStartY.current));
     dragOffsetRef.current = next;
     setDragOffset(next);
   };

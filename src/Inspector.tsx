@@ -710,7 +710,12 @@ export function Inspector({
   const onGripMove = (e: React.PointerEvent) => {
     if (!dragging) return;
     const delta = e.clientY - dragStartY.current;
-    const next = sheetShut ? Math.min(0, delta) : Math.max(0, delta);
+    // Nooit verder slepen dan de sheet hoog is: anders kun je hem eindeloos
+    // omhoog (openen) of omlaag (sluiten) blijven trekken.
+    const travel = Math.max(0, (inspRef.current?.offsetHeight ?? 0) - 34);
+    const next = sheetShut
+      ? Math.max(-travel, Math.min(0, delta))
+      : Math.min(travel, Math.max(0, delta));
     dragOffsetRef.current = next;
     setDragOffsetState(next);
   };
@@ -821,7 +826,7 @@ export function Inspector({
     return (
       <aside
         ref={inspRef}
-        className={`insp${sheetShut ? " sheet-shut" : ""}`}
+        className={`insp insp-list-mode${sheetShut ? " sheet-shut" : ""}`}
         style={sheetStyle}
       >
         <div
@@ -832,7 +837,6 @@ export function Inspector({
           onPointerUp={endGripDrag}
           onPointerCancel={endGripDrag}
         >
-          {sheetShut && <span className="insp-grip-hint">Tik om te openen</span>}
         </div>
         <div
           className={`sow-modal-grip insp-rail${sheetShut ? " is-shut" : ""}`}
@@ -903,7 +907,6 @@ export function Inspector({
           onPointerUp={endGripDrag}
           onPointerCancel={endGripDrag}
         >
-          {sheetShut && <span className="insp-grip-hint">Tik om te openen</span>}
         </div>
         <div
           className={`sow-modal-grip insp-rail${sheetShut ? " is-shut" : ""}`}
@@ -1010,7 +1013,6 @@ export function Inspector({
         onPointerUp={endGripDrag}
         onPointerCancel={endGripDrag}
       >
-        {sheetShut && <span className="insp-grip-hint">Tik om te openen</span>}
       </div>
       <div
         className={`sow-modal-grip insp-rail${sheetShut ? " is-shut" : ""}`}

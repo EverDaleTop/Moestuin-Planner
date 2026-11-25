@@ -1102,6 +1102,19 @@ export function GardenEditor(props: Props) {
 							<div
 								className='ge-tools'
 								role='group'
+								aria-label='Vergrendelen'>
+								<button
+									className={locked ? 'tool-active' : ''}
+									onClick={() => setLocked((v) => !v)}
+									aria-label={locked ? 'Ontgrendelen' : 'Vergrendelen'}
+									aria-pressed={locked}
+									data-tooltip={locked ? 'Ontgrendelen' : 'Vergrendelen'}>
+									<FaIcon cls={locked ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open'} />
+								</button>
+							</div>
+							<div
+								className='ge-tools'
+								role='group'
 								aria-label='Gereedschap'>
 								<button
 									className={tool === 'select' ? 'tool-active' : ''}
@@ -1255,19 +1268,6 @@ export function GardenEditor(props: Props) {
 									aria-pressed={snap}
 									data-tooltip='Magnetisch uitlijnen (S)'>
 									<FaIcon cls='fa-solid fa-magnet' />
-								</button>
-							</div>
-							<div
-								className='ge-tools'
-								role='group'
-								aria-label='Vergrendelen'>
-								<button
-									className={locked ? 'tool-active' : ''}
-									onClick={() => setLocked((v) => !v)}
-									aria-label={locked ? 'Ontgrendelen' : 'Vergrendelen'}
-									aria-pressed={locked}
-									data-tooltip={locked ? 'Ontgrendelen' : 'Vergrendelen'}>
-									<FaIcon cls={locked ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open'} />
 								</button>
 							</div>
 						</div>

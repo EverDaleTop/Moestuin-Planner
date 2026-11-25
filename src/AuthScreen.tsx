@@ -41,6 +41,29 @@ function loadGoogleIdentity(): Promise<void> {
   });
 }
 
+function GoogleGlyph() {
+  return (
+    <svg className="btn-google-g" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path
+        fill="#ea4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"
+      />
+      <path
+        fill="#4285f4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65Z"
+      />
+      <path
+        fill="#fbbc05"
+        d="M10.53 28.59A14.4 14.4 0 0 1 9.77 24c0-1.6.28-3.14.76-4.59l-7.97-6.19A23.94 23.94 0 0 0 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19Z"
+      />
+      <path
+        fill="#34a853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.9l-7.97 6.19C6.51 42.62 14.62 48 24 48Z"
+      />
+    </svg>
+  );
+}
+
 const FEATURES = [
   {
     icon: "fa-solid fa-draw-polygon",
@@ -96,6 +119,34 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
   useEffect(() => {
     if (!googleClientId) return;
     let cancelled = false;
+    let lastWidth = 0;
+    let resizeTimer = 0;
+
+    const renderButton = () => {
+      const el = googleBtnRef.current;
+      if (!el || !window.google?.accounts?.id) return;
+      // Vul de beschikbare breedte (GSI staat 200–400px toe), zodat de knop
+      // op mobiel netjes meeschaalt i.p.v. een vaste 320px-blok blijft.
+      const width = Math.max(200, Math.min(400, Math.floor(el.clientWidth || 320)));
+      if (el.childElementCount > 0 && Math.abs(width - lastWidth) < 4) return;
+      lastWidth = width;
+      el.innerHTML = "";
+      window.google.accounts.id.renderButton(el, {
+        type: "standard",
+        theme: theme === "dark" ? "filled_black" : "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "rectangular",
+        logo_alignment: "left",
+        locale: "nl",
+        width,
+      });
+    };
+
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(renderButton, 120);
+    };
 
     void (async () => {
       try {
@@ -119,18 +170,11 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
             }
           },
         });
-        googleBtnRef.current.innerHTML = "";
-        window.google.accounts.id.renderButton(googleBtnRef.current, {
-          type: "standard",
-          theme: "outline",
-          size: "large",
-          text: "continue_with",
-          shape: "pill",
-          logo_alignment: "left",
-          locale: "nl",
-          width: 320,
-        });
-        if (!cancelled) setGoogleReady(true);
+        renderButton();
+        if (!cancelled) {
+          setGoogleReady(true);
+          window.addEventListener("resize", onResize);
+        }
       } catch (err: any) {
         if (!cancelled) {
           setGoogleError(err?.message ?? "Google-login kon niet geladen worden.");
@@ -140,8 +184,10 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
     };
-  }, [googleClientId, onAuthed]);
+  }, [googleClientId, theme, onAuthed]);
 
   const submit = async () => {
     if (busy) return;
@@ -192,8 +238,8 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
               oogst meer.
             </h2>
             <p className="auth-sub">
-              Teken bedden, plan gewassen en houd zaai-, oogst- en taken bij — alles op één plek,
-              samen met je mede-tuiniers.
+              Teken je bedden, plan wat je zaait en oogst, en houd je taken bij. Alles op één plek,
+              samen met je medetuiniers.
             </p>
             <ul className="auth-feats">
               {FEATURES.map((f) => (
@@ -251,11 +297,25 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
                 googleBusy ? " is-busy" : ""
               }`}
             >
+              <button
+                type="button"
+                className="btn-google"
+                aria-hidden={googleReady ? true : undefined}
+                tabIndex={googleReady ? -1 : 0}
+                onClick={() => {
+                  if (!googleClientId) setError("Google-login is niet ingesteld.");
+                  else if (!googleReady) setError("Google-login wordt nog geladen. Probeer het zo opnieuw.");
+                }}
+              >
+                <GoogleGlyph />
+                <span>Doorgaan met Google</span>
+              </button>
               <div ref={googleBtnRef} className="btn-google-render" />
-              {googleClientId && !googleReady && !googleError && (
-                <span className="btn-google-loading">Google laden…</span>
-              )}
-              {googleBusy && <span className="btn-google-loading">Bezig met Google…</span>}
+              {(googleClientId && !googleReady && !googleError) || googleBusy ? (
+                <span className="btn-google-loading">
+                  {googleBusy ? "Bezig met Google…" : "Google laden…"}
+                </span>
+              ) : null}
             </div>
             {!googleClientId && (
               <p className="insp-hint auth-hint">
