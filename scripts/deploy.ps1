@@ -13,8 +13,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if (-not (Get-Command tar, scp, ssh -ErrorAction SilentlyContinue)) {
-  throw "tar/scp/ssh niet gevonden. OpenSSH en tar horen standaard op Windows te staan."
+foreach ($cmd in "tar", "scp", "ssh") {
+  if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
+    throw "$cmd niet gevonden. OpenSSH en tar horen standaard op Windows te staan."
+  }
 }
 if (-not (Test-Path $KeyPath)) {
   throw "SSH-key niet gevonden: $KeyPath"
