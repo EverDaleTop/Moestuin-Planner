@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { User } from "./types";
 import { api } from "./api";
+import { trackEvent } from "./analytics";
 import type { Theme } from "./useTheme";
 import { ThemeToggle } from "./ThemeToggle";
 import { LegalFooter } from "./LegalPage";
@@ -151,6 +152,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
             setGoogleBusy(true);
             try {
               const res = await api.loginWithGoogle(response.credential);
+              trackEvent("Account", "Ingelogd", "Google");
               await onAuthed(res.user, res.token);
             } catch (err: any) {
               setError(err.message ?? "Inloggen met Google mislukt.");
@@ -188,8 +190,11 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
         mode === "login"
           ? await api.login(username, password, rememberMe)
           : await api.register(username, password);
+      if (mode === "login") trackEvent("Account", "Ingelogd", "Wachtwoord");
+      else trackEvent("Account", "Aangemaakt");
       await onAuthed(res.user, res.token);
     } catch (err: any) {
+      trackEvent("Account", mode === "login" ? "Inloggen mislukt" : "Aanmaken mislukt");
       setError(err.message ?? "Er ging iets mis.");
     } finally {
       setBusy(false);

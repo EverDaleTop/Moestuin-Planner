@@ -5,14 +5,23 @@
 
 aside.insp {
   --insp-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --insp-pad: 20px;
+  --insp-pad: 16px;
   border-radius: var(--radius-l);
   padding: 0 var(--insp-pad) 20px;
   overflow-x: hidden; /* tijdens het inschuiven niet zijwaarts scrollen */
+  border-color: var(--line);
+  background: var(--surface);
+}
+/* Scrollbalk alleen tonen als je met de muis in het paneel bent. */
+aside.insp .main-scrollbar.sheet {
+  opacity: 0;
+}
+aside.insp:hover .main-scrollbar.sheet {
+  opacity: 1;
 }
 @media (max-width: 768px) {
   aside.insp {
-    --insp-pad: 18px;
+    --insp-pad: 14px;
     border-radius: 24px;
     --insp-top: 34px; /* hoogte van de greep */
     padding-bottom: calc(18px + env(safe-area-inset-bottom));
@@ -84,70 +93,208 @@ aside.insp .insp-back {
   padding: 0;
   border: 0;
   border-radius: 14px;
-  background: var(--bg);
-  color: var(--ink);
+  background: transparent;
+  color: var(--ink-soft);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+/* De pijl lijnt uit met de tekst eronder. */
+aside.insp .insp-back:first-child {
+  margin-left: -6px;
 }
 aside.insp .insp-back:hover:not(:disabled) {
   background: var(--sow-tint);
   color: var(--primary);
 }
-aside.insp .insp-back.insp-remove {
-  color: var(--danger);
-}
-aside.insp .insp-back.insp-remove:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-  color: var(--danger);
-}
-[data-theme="dark"] aside.insp .insp-back.insp-remove {
-  color: color-mix(in srgb, var(--danger) 62%, white);
-}
 aside.insp .insp-back i {
   transition: transform 0.25s var(--insp-ease);
 }
 
-/* ---------- Velden ---------- */
-aside.insp .inp-field {
-  margin-bottom: 16px;
+@media (max-width: 768px) {
+  /* De greep geeft bovenaan al genoeg lucht. */
+  aside.insp .insp-head,
+  aside.insp h4.insp-list-title {
+    min-height: 56px;
+    padding-top: 0;
+  }
+}
+
+/* ---------- Kaarten ---------- */
+aside.insp .insp-card {
+  margin-bottom: 12px;
+  padding: 4px 12px;
+  border-radius: 18px;
+  background: var(--bg);
+}
+aside.insp .insp-fields {
+  padding-block: 8px 12px;
+}
+
+/* ---------- Instellingen: naam links, waarde rechts ---------- */
+aside.insp .inp-field,
+aside.insp .nudge {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0;
 }
 aside.insp .inp-field > span,
 aside.insp .nudge-label {
-  margin-bottom: 7px;
-  font-size: 14px;
-  font-weight: 600;
+  flex: none;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
   color: var(--ink);
 }
 aside.insp .inp-field > input {
-  min-height: 48px;
-  padding: 0 14px;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  min-height: 0;
+  padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 16px;
+  font-weight: 500;
+}
+aside.insp .step-wrap,
+aside.insp .nudge-controls {
+  flex: none;
+  width: 118px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+aside.insp .step-btn,
+aside.insp .nudge-controls button {
+  width: 34px;
+}
+aside.insp .inp-field > input:focus,
+aside.insp .step-wrap:focus-within {
+  border-color: var(--primary);
+  box-shadow: none;
+  outline: none;
+}
+aside.insp .step-input,
+aside.insp .nudge-value {
+  font-size: 16px;
+  font-weight: 500;
+}
+aside.insp .crop-select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+aside.insp .crop-select .catdd-trigger {
+  width: 100%;
+  max-width: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
   background: var(--surface);
   font-size: 16px;
 }
-aside.insp .inp-field > input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--sow-tint);
-  outline: none;
-}
 aside.insp .insp-hint {
-  margin: 0;
+  margin: 12px 0 0;
   font-size: 15px;
   line-height: 1.5;
 }
 
-/* ---------- Secties ---------- */
+/* Kleur: één bolletje, de keuzes klappen eronder uit. */
+aside.insp .insp-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+aside.insp .insp-swatch:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--primary);
+}
+aside.insp .insp-swatch span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+aside.insp .insp-swatch i {
+  transition: transform 0.3s var(--insp-ease);
+}
+aside.insp .insp-color.is-open .insp-swatch i,
+aside.insp .insp-fold.is-open > .insp-fold-toggle .insp-row-chevron {
+  transform: rotate(180deg);
+}
+aside.insp .color-row {
+  gap: 9px;
+  padding: 8px 4px 12px;
+}
+aside.insp .color-dot,
+aside.insp .color-custom {
+  position: relative;
+  border: 0;
+  transition: box-shadow 0.25s ease;
+}
+aside.insp .color-dot::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px; /* groter raakvlak */
+}
+aside.insp .color-dot:hover:not(:disabled) {
+  transform: none;
+}
+aside.insp .color-dot.is-active,
+aside.insp .color-custom.is-active,
+aside.insp .color-dot:focus-visible,
+aside.insp .color-custom:focus-within {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary);
+}
+
+/* ---------- Uitklapbare delen ---------- */
+aside.insp .insp-fold-toggle {
+  width: 100%;
+  color: var(--ink);
+}
+aside.insp .insp-fold-count {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.insp-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.insp-fold-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.is-open > .insp-fold-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+aside.insp .insp-fold-content {
+  padding-bottom: 8px;
+}
+
+/* ---------- Lijsten ---------- */
 aside.insp .insp-group {
-  margin-top: 24px;
+  margin: 18px 0 12px;
 }
 aside.insp .insp-list-title + .insp-group {
   margin-top: 0;
 }
-aside.insp .insp-group h4,
-aside.insp .crop-sec h5 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
+aside.insp .insp-group h4 {
+  margin: 0 0 8px 4px;
   font-family: var(--font-display);
   font-size: 17px;
   font-weight: 800;
@@ -155,95 +302,102 @@ aside.insp .crop-sec h5 {
   text-transform: none;
   color: var(--primary);
 }
-aside.insp .crop-sec h5 {
-  margin-bottom: 12px;
-}
-aside.insp .insp-list-count {
-  font-size: 13px;
-}
-
-/* ---------- Rijen ---------- */
-aside.insp .insp-rows {
+aside.insp :is(.insp-row, .insp-fold-toggle) {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 -8px;
-}
-aside.insp .insp-row {
-  flex: none;
+  align-items: center;
   gap: 12px;
-  min-height: 60px;
-  padding: 8px 12px 8px 8px;
+  min-height: 56px;
+  padding: 8px 0;
   border: 0;
-  border-radius: 16px;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+aside.insp :is(.insp-row, .insp-fold-toggle):hover:not(:disabled) {
   background: transparent;
 }
-aside.insp .insp-row:hover:not(:disabled) {
-  background: var(--bg);
-}
 aside.insp .insp-row-title {
+  font-size: 16px;
+  transition: color 0.25s ease;
+}
+aside.insp .insp-fold-toggle .insp-row-title {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
 }
-aside.insp .insp-row-main .insp-row-title {
-  flex: none;
+aside.insp :is(.insp-row, .insp-fold-toggle):hover :is(.insp-row-title, .insp-row-chevron) {
+  color: var(--primary);
 }
 aside.insp .insp-row-meta {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 aside.insp .insp-row-chevron {
-  transition: transform 0.25s var(--insp-ease), color 0.15s ease;
+  margin-right: 4px;
+  transition: color 0.25s ease, transform 0.3s var(--insp-ease);
 }
-/* vlakje in de kleur van het element, zoals het op het canvas ligt */
 aside.insp .insp-avatar {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--insp-color, var(--primary)) 28%, var(--surface));
-  color: var(--ink);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--primary);
   font-size: 15px;
 }
 aside.insp .insp-avatar .crop-icon {
-  width: 30px;
-  height: 30px;
-  font-size: 25px;
+  width: 28px;
+  height: 28px;
+  font-size: 23px;
 }
 
-/* ---------- Gewas ---------- */
-aside.insp .crop-card-view {
-  gap: 24px;
-  margin: 0;
+/* ---------- Acties ---------- */
+aside.insp .insp-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
-aside.insp .crop-card-head .crop-select,
-aside.insp .crop-card-head .catdd-trigger {
-  width: 100%;
-  max-width: none;
-}
-aside.insp .crop-card-head .catdd-trigger {
-  min-height: 48px;
-  border-radius: 14px;
-  font-size: 16px;
-}
-aside.insp .crop-sec,
-aside.insp .crop-card-foot {
-  padding: 0;
-  border: 0;
-}
-aside.insp .crop-card-foot .btn-block {
-  min-height: 48px;
+aside.insp .insp-action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+aside.insp .insp-action i {
+  font-size: 13px;
+}
+aside.insp .insp-action:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface);
   color: var(--primary);
 }
+aside.insp .insp-action.is-danger,
+aside.insp .insp-action.is-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+aside.insp .insp-action.is-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+[data-theme="dark"] aside.insp .insp-action.is-danger,
+[data-theme="dark"] aside.insp .insp-action.is-danger:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--danger) 62%, white);
+}
 
+aside.insp :is(.insp-fold-toggle, .insp-swatch, .insp-action):focus-visible,
 aside.insp .insp-row:focus-visible,
 aside.insp .insp-back:focus-visible {
   outline: 2px solid var(--primary);
@@ -286,7 +440,27 @@ aside.insp .insp-view.is-forward {
 aside.insp .insp-view.is-back {
   --insp-x: -20px;
 }
+/* De greep is sticky zonder hoogte: zo blijft hij staan als het paneel scrolt.
+   100px = de ruimte boven en onder het paneel. */
+aside.insp .insp-rail {
+  position: sticky;
+  top: 0;
+  bottom: auto;
+  left: auto; /* anders houdt sticky hem binnen de marge */
+  height: 0;
+  margin-left: calc(-1 * var(--insp-pad));
+}
+aside.insp .insp-rail::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(100dvh - 100px);
+}
 aside.insp .insp-rail::before {
+  position: absolute;
+  top: calc(50dvh - 48px);
+  left: 5px;
+  translate: 0 -50%;
   transition: height 0.25s var(--insp-ease), background-color 0.15s ease;
 }
 aside.insp .insp-rail:hover::before,
@@ -299,11 +473,8 @@ aside.insp .insp-rail:focus-visible {
 }
 
 @media (hover: hover) {
-  aside.insp .insp-back:not(.insp-remove):hover i {
+  aside.insp .insp-back:hover i {
     transform: translateX(-2px);
-  }
-  aside.insp .insp-row:hover .insp-row-chevron {
-    transform: translateX(3px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

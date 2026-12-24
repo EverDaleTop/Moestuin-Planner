@@ -22,6 +22,7 @@ import { LegalPage } from "./LegalPage";
 import { UpdatesPage } from "./UpdatesPage";
 import { gardenPath, isEditorTab, parseRoute, PROFILE_PATH, type EditorTab } from "./routes";
 import { goBack, navigate, redirect, usePath } from "./navigation";
+import { cropLabel, trackEvent, trackPage } from "./analytics";
 import { usePageMeta } from "./pageMeta";
 import { preloadCropIcons } from "./gpu/GpuCanvas";
 import { AuthScreen } from "./AuthScreen";
@@ -714,6 +715,7 @@ export default function App() {
   const garden = data.gardens.find((g) => g.id === activeId) ?? null;
 
   usePageMeta(route, garden?.name);
+  useEffect(() => trackPage(path), [path]);
 
   const openGarden = useCallback((gardenId: string) => {
     navigate(gardenPath(gardenId, readEditorTab()));
@@ -732,6 +734,7 @@ export default function App() {
   const addGarden = useCallback(async (name: string) => {
     try {
       const g = await api.createGarden(name);
+      trackEvent("Tuin", "Aangemaakt");
       const raw = normalizeGarden(g);
       const norm = {
         ...raw,
@@ -749,6 +752,7 @@ export default function App() {
   }, []);
 
   const deleteGarden = useCallback((gId: string) => {
+    trackEvent("Tuin", "Verwijderd");
     api.deleteGarden(gId).catch(() => {});
     baseRef.current.delete(gId);
     const t = pushTimerRef.current.get(gId);
@@ -789,6 +793,7 @@ export default function App() {
   /** Join via invite link, then open the garden and clean the URL. */
   const handleInviteJoined = useCallback(
     (g: Garden) => {
+      trackEvent("Samenwerken", "Uitnodiging aangenomen");
       const norm = normalizeGarden(g);
       baseRef.current.set(norm.id, norm);
       navigate(gardenPath(norm.id), {
@@ -1513,29 +1518,53 @@ const removeShopping = useCallback(
       onGardenUpdated={onGardenUpdated}
       onDeleteGarden={() => deleteGarden(garden.id)}
       onBack={() => navigate("/")}
-      onAddFrame={(type, x, y, w, h) => addElementAt(garden.id, type, x, y, w, h)}
-      onAddObject={(key, x, y, gaas) => addObject(garden.id, key, x, y, gaas)}
+      onAddFrame={(type, x, y, w, h) => {
+        trackEvent("Canvas", "Getekend", type === "bed" ? "Bed" : type === "veld" ? "Veld" : "Pad");
+        return addElementAt(garden.id, type, x, y, w, h);
+      }}
+      onAddObject={(key, x, y, gaas) => {
+        trackEvent("Canvas", "Object geplaatst", key === "gaas" ? "Gaas" : objectDef(key)?.name);
+        return addObject(garden.id, key, x, y, gaas);
+      }}
       onUpdateElement={(eId, patch) => updateElement(garden.id, eId, patch)}
       onRemoveElement={(eId) => removeElement(garden.id, eId)}
       onRemoveElements={(ids) => removeElements(garden.id, ids)}
       onApplyElements={(updates) => applyElements(garden.id, updates)}
-      onDuplicateElements={(ids) => duplicateElements(garden.id, ids)}
+      onDuplicateElements={(ids) => {
+        trackEvent("Canvas", "Gedupliceerd");
+        return duplicateElements(garden.id, ids);
+      }}
       onUpdateCrop={(eId, iId, patch) => updateCrop(garden.id, eId, iId, patch)}
       onRemoveCrop={(eId, iId) => removeCrop(garden.id, eId, iId)}
       onDuplicateCrop={(eId, iId) => duplicateCrop(garden.id, eId, iId)}
-      onAddCropToCatalog={addCropToCatalog}
+      onAddCropToCatalog={(crop) => {
+        trackEvent("Gewassen", "Aan lijst toegevoegd", cropLabel(crop.name));
+        addCropToCatalog(crop);
+      }}
       onUpdateCropInCatalog={updateCropInCatalog}
       onRemoveCropFromCatalog={removeCropFromCatalog}
-      onAddHarvest={(entry) => addHarvest(garden.id, entry)}
+      onAddHarvest={(entry) => {
+        trackEvent("Oogst", "Genoteerd", cropLabel(entry.cropName));
+        return addHarvest(garden.id, entry);
+      }}
       onUpdateHarvest={(hId, patch) => updateHarvest(garden.id, hId, patch)}
       onRemoveHarvest={(hId) => removeHarvest(garden.id, hId)}
-      onAddSowing={(entry) => addSowing(garden.id, entry)}
+      onAddSowing={(entry) => {
+        trackEvent("Zaaien", "Genoteerd", cropLabel(entry.cropName));
+        return addSowing(garden.id, entry);
+      }}
       onUpdateSowing={(sId, patch) => updateSowing(garden.id, sId, patch)}
       onRemoveSowing={(sId) => removeSowing(garden.id, sId)}
-      onAddExpense={(entry) => addExpense(garden.id, entry)}
+      onAddExpense={(entry) => {
+        trackEvent("Geld", "Uitgave toegevoegd");
+        return addExpense(garden.id, entry);
+      }}
       onUpdateExpense={(eId, patch) => updateExpense(garden.id, eId, patch)}
       onRemoveExpense={(eId) => removeExpense(garden.id, eId)}
-      onAddIncome={(entry) => addIncome(garden.id, entry)}
+      onAddIncome={(entry) => {
+        trackEvent("Geld", "Inkomst toegevoegd");
+        return addIncome(garden.id, entry);
+      }}
       onUpdateIncome={(iId, patch) => updateIncome(garden.id, iId, patch)}
       onRemoveIncome={(iId) => removeIncome(garden.id, iId)}
       onAddCropAt={(eId, wx, wy, w, h) => {
@@ -1543,6 +1572,7 @@ const removeShopping = useCallback(
         if (!bed) return undefined;
         const cropId = activeCropId ?? cropCatalog[0]?.id;
         if (!cropId) return undefined;
+        trackEvent("Gewassen", "Geplant", cropLabel(cropCatalog.find((c) => c.id === cropId)?.name));
         return addCropAt(garden.id, eId, cropId, {
           x: (wx - bed.x) / PX_PER_M,
           y: (wy - bed.y) / PX_PER_M,
@@ -1552,14 +1582,29 @@ const removeShopping = useCallback(
       }}
       activeCropId={activeCropId}
       onSelectActiveCrop={setActiveCropId}
-      onAddShopping={(entry) => addShopping(garden.id, entry)}
+      onAddShopping={(entry) => {
+        trackEvent("Boodschappen", "Toegevoegd");
+        return addShopping(garden.id, entry);
+      }}
       onUpdateShopping={(itemId, patch) => updateShopping(garden.id, itemId, patch)}
       onRemoveShopping={(itemId) => removeShopping(garden.id, itemId)}
-      onToggleShoppingDone={(item, done) => toggleShoppingDone(garden.id, item, done)}
-      onAddTodo={(entry) => addTodo(garden.id, entry)}
-      onUpdateTodo={(todoId, patch) => updateTodo(garden.id, todoId, patch)}
+      onToggleShoppingDone={(item, done) => {
+        if (done) trackEvent("Boodschappen", "Afgevinkt");
+        toggleShoppingDone(garden.id, item, done);
+      }}
+      onAddTodo={(entry) => {
+        trackEvent("Taken", "Toegevoegd");
+        return addTodo(garden.id, entry);
+      }}
+      onUpdateTodo={(todoId, patch) => {
+        if (patch.done === true) trackEvent("Taken", "Afgerond");
+        updateTodo(garden.id, todoId, patch);
+      }}
       onRemoveTodo={(todoId) => removeTodo(garden.id, todoId)}
-      onUndo={undo}
+      onUndo={() => {
+        trackEvent("Canvas", "Ongedaan gemaakt");
+        undo();
+      }}
       onRedo={redo}
       onLiveMove={(updates) => sendLiveMove(garden.id, updates)}
       onLivePreview={(preview) => sendLivePreview(garden.id, preview)}

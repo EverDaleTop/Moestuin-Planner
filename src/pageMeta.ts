@@ -50,8 +50,8 @@ function metaFor(route: Route, gardenName?: string): PageMeta {
           path: "/voorwaarden",
         },
         cookies: {
-          title: "Cookieverklaring",
-          description: "Lees wat Oogstplan in je browser bewaart en waarvoor.",
+          title: "Cookiebeleid",
+          description: "Lees welke cookies Oogstplan gebruikt, waarvoor, en wijzig je keuze.",
           path: "/cookies",
         },
       }[route.page];

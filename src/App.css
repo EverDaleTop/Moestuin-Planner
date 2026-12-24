@@ -9371,7 +9371,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--sow-tint); outl
   }
 }
 .ge-menu-pop.closing {
-  animation: ge-menu-out 0.16s ease-in forwards;
+  animation: ge-menu-out 0.22s ease-in-out forwards;
   pointer-events: none;
 }
 @keyframes ge-menu-fade { from { opacity: 0; } }
@@ -11654,7 +11654,7 @@ button.ge-presence:active:not(:disabled) { transform: none; }
 
 .hv-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-top: 34px; }
 .hv-month { position: relative; display: flex; flex-direction: column; align-items: center; outline: none; }
-.hv-month-plot { width: 100%; height: 170px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); }
+.hv-month-plot { position: relative; width: 100%; height: 170px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); }
 .hv-month-bar {
   position: relative;
   width: min(24px, 64%);
@@ -11671,29 +11671,51 @@ button.ge-presence:active:not(:disabled) { transform: none; }
 .hv-month.is-now .hv-month-name { font-weight: 700; color: var(--ink); }
 .hv-month:hover .hv-month-bar, .hv-month:focus-visible .hv-month-bar { background: var(--primary); }
 .hv-month:hover .hv-month-val, .hv-month:focus-visible .hv-month-val { opacity: 0; }
+/* Kaartje met een pijltje, vlak boven de staaf. --tip-x is de plek van het pijltje. */
 .hv-tip {
+  --tip-x: 50%;
+  --tip-bg: var(--surface);
+  --tip-line: color-mix(in srgb, var(--ink) 16%, var(--surface));
   position: absolute;
   z-index: 2;
-  bottom: calc(100% + 4px);
   left: 50%;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--tip-line);
   border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink-soft);
+  background: var(--tip-bg);
+  color: var(--ink);
   font-size: 13px;
+  line-height: 1.35;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   transform: translate(-50%, 4px);
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.hv-tip strong { font-size: 15px; color: var(--ink); }
-.hv-tip.is-left { left: 0; transform: translateY(4px); }
-.hv-tip.is-right { left: auto; right: 0; transform: translateY(4px); }
+.hv-tip::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 5px);
+  left: var(--tip-x);
+  width: 10px;
+  height: 10px;
+  border-radius: 0 0 2px 0;
+  border: solid var(--tip-line);
+  border-width: 0 1px 1px 0;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
+}
+[data-theme="dark"] .hv-tip { --tip-bg: color-mix(in srgb, var(--ink) 9%, var(--surface)); }
+.hv-tip-title { color: var(--ink-soft); }
+.hv-tip-title::first-letter { text-transform: uppercase; }
+.hv-tip-row { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.hv-tip-row i { width: 9px; height: 9px; border-radius: 3px; background: var(--hv-bar); }
+.hv-tip-row strong { margin-left: auto; padding-left: 14px; font-variant-numeric: tabular-nums; }
+/* Aan de randen lijnt het kaartje uit op de kolom; het pijltje blijft op de staaf. */
+.hv-tip.is-left { --tip-x: 22px; left: calc(50% - 22px); transform: translateY(4px); }
+.hv-tip.is-right { --tip-x: calc(100% - 22px); left: auto; right: calc(50% - 22px); transform: translateY(4px); }
 .hv-month:hover .hv-tip, .hv-month:focus-visible .hv-tip { opacity: 1; transform: translate(-50%, 0); }
 .hv-month:hover .hv-tip.is-left, .hv-month:focus-visible .hv-tip.is-left,
 .hv-month:hover .hv-tip.is-right, .hv-month:focus-visible .hv-tip.is-right { transform: none; }
@@ -11808,6 +11830,36 @@ button.task-pick.is-active, button.task-pick.is-active:hover:not(:disabled) { ba
 .exp-plot .hv-month-bar { max-width: 24px; flex: 0 1 24px; width: auto; }
 .exp-page .is-out, .hv-month:hover .hv-month-bar.is-out, .hv-month:focus-visible .hv-month-bar.is-out { background: var(--exp-out); }
 .exp-page .is-in, .hv-month:hover .hv-month-bar.is-in, .hv-month:focus-visible .hv-month-bar.is-in { background: var(--exp-in); }
+/* Wisselen tussen uitgaven en inkomsten: het groene vlak schuift, de inhoud
+   vervaagt en de kaarten groeien mee (SmoothHeight). */
+.exp-mode { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.exp-mode::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / 2);
+  border-radius: 11px;
+  background: var(--primary);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.exp-mode-in::before { transform: translateX(100%); }
+.exp-mode button,
+.exp-mode button:hover:not(:disabled),
+.exp-mode button[aria-pressed="true"] {
+  position: relative;
+  justify-content: center;
+  background: transparent;
+  transition: color 0.25s ease;
+}
+.exp-add-label { display: grid; }
+.exp-add-label > span { grid-area: 1 / 1; transition: opacity 0.25s ease; }
+.exp-add-label > [aria-hidden="true"] { opacity: 0; }
+.exp-swap { animation: auth-swap 0.3s ease-out; }
+.exp-page .oogst-empty { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .exp-mode::before, .exp-add-label > span { transition: none; }
+  .exp-swap { animation: none; }
+}
 .exp-none { margin: 16px 0 0; font-size: 15px; color: var(--ink-soft); }
 .exp-subtitle { margin: 24px 0 0; font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--ink); }
 .exp-people { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 15px; }
@@ -11855,6 +11907,10 @@ button.task-pick.is-active, button.task-pick.is-active:hover:not(:disabled) { ba
 .land { position: relative; z-index: -1; flex: none; overflow-x: clip; overflow-y: visible; background: linear-gradient(transparent 60px, var(--as-soil-deep) 60px); }
 .land-art { display: block; overflow: visible; width: 100%; height: 210px; background: var(--as-sky); transition: background-color 0.6s ease; }
 [data-theme="dark"] .land-crops { filter: brightness(0.82); }
+/* Tuinpagina: dezelfde lucht en heuvels, zonder planten, stil achter het canvas. */
+.ge-body { background: var(--as-sky); transition: background-color 0.6s ease; }
+.canvas-land { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: 200px; pointer-events: none; }
+@media (max-width: 768px) { .canvas-land { height: 150px; } }
 .land .legal-footer {
   width: calc(100% - 64px);
   max-width: 1116px;
@@ -12176,6 +12232,8 @@ button.task-pick.is-active, button.task-pick.is-active:hover:not(:disabled) { ba
    tijdens een wissel op <html> (zie navigation.ts). */
 .app-navbar,
 .ge-header { view-transition-name: navbar; }
+/* Een open menu vervaagt los van de navbar, met dezelfde beweging als bij het sluiten. */
+.ge-menu-pop:not(.closing) { view-transition-name: nav-menu; }
 ::view-transition-group(*),
 ::view-transition-old(*),
 ::view-transition-new(*) { animation-duration: 0.24s; animation-timing-function: ease-out; }
@@ -12183,6 +12241,8 @@ button.task-pick.is-active, button.task-pick.is-active:hover:not(:disabled) { ba
 ::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { animation-name: page-fade; mix-blend-mode: normal; }
 @keyframes page-fade { from { opacity: 0; } }
+::view-transition-old(nav-menu) { animation: nav-menu-out 0.22s ease-in-out both; mix-blend-mode: normal; }
+@keyframes nav-menu-out { to { opacity: 0; transform: translateY(-6px); } }
 /* De aarde ligt per pagina op een andere hoogte. Los van de rest, zodat de oude
    strook meteen weg is en niet boven de nieuwe planten doorschijnt. */
 .land { view-transition-name: land; }
@@ -12196,7 +12256,21 @@ button.task-pick.is-active, button.task-pick.is-active:hover:not(:disabled) { ba
 @keyframes page-in {
   from { transform: translateY(var(--page-y, 36px)); }
 }
+/* `translate` in plaats van `transform`: de werkbalk en het paneel gebruiken dat al. */
+@keyframes canvas-in {
+  from { translate: var(--in-x, 0) var(--in-y, 0); }
+}
 @media (prefers-reduced-motion: no-preference) {
+  /* Tuinpagina: heuvels en tuin komen omhoog, werkbalk en paneel schuiven van hun eigen kant in. */
+  html[data-nav] :is(.canvas-land, .gpu-host, .ge-bottom-toolbar, .ge-body .insp) { animation: canvas-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  html[data-nav] .canvas-land { --in-y: 110px; animation-duration: 0.8s; }
+  html[data-nav] .gpu-host { --in-y: 48px; }
+  html[data-nav] .ge-bottom-toolbar { --in-y: 84px; }
+  html[data-nav] .ge-body .insp { --in-x: 60px; }
+  @media (max-width: 768px) {
+    html[data-nav] .ge-bottom-toolbar { --in-y: -40px; }
+    html[data-nav] .ge-body .insp { --in-x: 0; --in-y: 84px; }
+  }
   html[data-nav] :is(
     .shop-scroll > :not(.land) > :not(.gs-page, .cal-page),
     .shop-scroll > :not(.land) > :is(.gs-page, .cal-page) > *,

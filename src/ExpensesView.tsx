@@ -12,6 +12,7 @@ import {
 import { CategoryDropdown } from './CategoryDropdown'
 import { ExpenseFormModal, type ExpenseFormData } from './ExpenseFormModal'
 import { ConfirmModal } from './ConfirmModal'
+import { SmoothHeight } from './SmoothHeight'
 import { useFlip } from './useFlip'
 
 type Mode = 'uit' | 'in'
@@ -266,7 +267,7 @@ export function ExpensesView({
 					<p className='oogst-sub'>Wat de tuin kost en wat hij opbrengt.</p>
 				</div>
 				<div className='exp-head-actions'>
-					<div className='exp-mode' role='group' aria-label='Uitgaven of inkomsten'>
+					<div className={`exp-mode exp-mode-${mode}`} role='group' aria-label='Uitgaven of inkomsten'>
 						<button
 							onClick={() => switchMode('uit')}
 							aria-pressed={isUit}>
@@ -279,7 +280,11 @@ export function ExpensesView({
 						</button>
 					</div>
 					<button className='oogst-add' onClick={openNew}>
-						+ {isUit ? 'Uitgave toevoegen' : 'Inkomst toevoegen'}
+						{/* Beide teksten houden plek, zodat de knop niet van breedte verspringt. */}
+						<span className='exp-add-label'>
+							<span aria-hidden={!isUit}>+ Uitgave toevoegen</span>
+							<span aria-hidden={isUit}>+ Inkomst toevoegen</span>
+						</span>
 					</button>
 				</div>
 			</div>
@@ -354,15 +359,24 @@ export function ExpensesView({
 													</div>
 												) : null,
 											)}
+											{any && (
+												<span
+													className={`hv-tip${i < 2 ? ' is-left' : i > 9 ? ' is-right' : ''}`}
+													style={{ bottom: `calc(${Math.max((top / maxMonth) * 100, 2)}% + 10px)` }}
+													aria-hidden='true'>
+													<span className='hv-tip-title'>{full}</span>
+													<span className='hv-tip-row'>
+														<i className='is-out' /> Uitgaven <strong>{fmtEuro(m.out)}</strong>
+													</span>
+													{hasIncome && (
+														<span className='hv-tip-row'>
+															<i className='is-in' /> Inkomsten <strong>{fmtEuro(m.inc)}</strong>
+														</span>
+													)}
+												</span>
+											)}
 										</div>
 										<span className='hv-month-name'>{m.label.replace('.', '')}</span>
-										{any && (
-											<span className={`hv-tip${i < 2 ? ' is-left' : i > 9 ? ' is-right' : ''}`} aria-hidden='true'>
-												<strong>{fmtEuro(m.out)} uitgegeven</strong>
-												{hasIncome && <strong>{fmtEuro(m.inc)} ontvangen</strong>}
-												{full}
-											</span>
-										)}
 									</div>
 								)
 							})}
@@ -371,41 +385,45 @@ export function ExpensesView({
 
 					<section className='hv-panel'>
 						<h2 className='hv-title'>Per categorie</h2>
-						{categories.length === 0 ? (
-							<p className='exp-none'>Nog geen {isUit ? 'uitgaven' : 'inkomsten'}.</p>
-						) : (
-							<ul className='hv-crops'>
-								{categories.map((c) => (
-									<li key={c.key} className='hv-crop'>
-										<div className='hv-crop-body'>
-											<div className='hv-crop-line'>
-												<span className='hv-crop-name'>{c.label}</span>
-												<span className='hv-crop-kg'>{fmtEuro(c.total)}</span>
-											</div>
-											<div className='hv-crop-track'>
-												<div
-													className={`hv-crop-fill is-${isUit ? 'out' : 'in'}`}
-													style={{ width: `${(c.total / maxCategory) * 100}%` }}
-												/>
-											</div>
-										</div>
-									</li>
-								))}
-							</ul>
-						)}
-						{perMember.length > 0 && members.length > 1 && (
-							<>
-								<h3 className='exp-subtitle'>Per persoon</h3>
-								<ul className='exp-people'>
-									{perMember.map((m) => (
-										<li key={m.key}>
-											<span>{m.key === currentUserId ? 'Jij' : m.name}</span>
-											<strong>{fmtEuro(m.total)}</strong>
-										</li>
-									))}
-								</ul>
-							</>
-						)}
+						<SmoothHeight>
+							<div key={mode} className='exp-swap'>
+								{categories.length === 0 ? (
+									<p className='exp-none'>Nog geen {isUit ? 'uitgaven' : 'inkomsten'}.</p>
+								) : (
+									<ul className='hv-crops'>
+										{categories.map((c) => (
+											<li key={c.key} className='hv-crop'>
+												<div className='hv-crop-body'>
+													<div className='hv-crop-line'>
+														<span className='hv-crop-name'>{c.label}</span>
+														<span className='hv-crop-kg'>{fmtEuro(c.total)}</span>
+													</div>
+													<div className='hv-crop-track'>
+														<div
+															className={`hv-crop-fill is-${isUit ? 'out' : 'in'}`}
+															style={{ width: `${(c.total / maxCategory) * 100}%` }}
+														/>
+													</div>
+												</div>
+											</li>
+										))}
+									</ul>
+								)}
+								{perMember.length > 0 && members.length > 1 && (
+									<>
+										<h3 className='exp-subtitle'>Per persoon</h3>
+										<ul className='exp-people'>
+											{perMember.map((m) => (
+												<li key={m.key}>
+													<span>{m.key === currentUserId ? 'Jij' : m.name}</span>
+													<strong>{fmtEuro(m.total)}</strong>
+												</li>
+											))}
+										</ul>
+									</>
+								)}
+							</div>
+						</SmoothHeight>
 					</section>
 				</div>
 			)}
@@ -445,71 +463,75 @@ export function ExpensesView({
 				</div>
 			</div>
 
-			{groups.length === 0 ? (
-				<div className='oogst-card oogst-empty'>
-					<i className={`fa-solid ${isUit ? 'fa-receipt' : 'fa-sack-dollar'}`} />
-					<p>{emptyText}</p>
-				</div>
-			) : (
-				<div className='hv-panel hv-table-panel'>
-					<table className='hv-table' ref={tableRef}>
-						<thead>
-							<tr>
-								<th scope='col'>Omschrijving</th>
-								<th scope='col' className='hv-col-date'>Datum</th>
-								<th scope='col' className='hv-col-price'>Categorie</th>
-								<th scope='col' className='hv-col-price'>Voor</th>
-								<th scope='col' className='hv-num'>Bedrag</th>
-							</tr>
-						</thead>
-						{groups.map((group) => (
-							<tbody key={group.key}>
-								<tr className='hv-group' data-flip={group.key}>
-									<th scope='rowgroup'>{monthLabel(group.key)}</th>
-									<td className='hv-col-date' />
-									<td className='hv-col-price' />
-									<td className='hv-col-price' />
-									<td className='hv-num'>{fmtSigned(group.total, mode)}</td>
-								</tr>
-								{group.items.map((e) => {
-									const cat = resolve(e)
-									const name = assigneeName(e)
-									const who = name ? (e.assigneeId === currentUserId ? 'Jou' : name) : null
-									const day = new Date(e.date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })
-									return (
-										<tr
-											key={e.id}
-											data-flip={e.id}
-											className='hv-row'
-											onClick={(ev) => {
-												if (!(ev.target as HTMLElement).closest('button')) startEdit(e)
-											}}>
-											<td>
-												<div className='hv-name-text'>
-													<button
-														type='button'
-														className='hv-name-btn'
-														onClick={() => startEdit(e)}
-														aria-label={`${e.description} bewerken`}>
-														{e.description}
-													</button>
-													<span className='hv-name-date'>
-														{[day, cat.label, who && `voor ${who === 'Jou' ? 'jou' : who}`].filter(Boolean).join(' · ')}
-													</span>
-												</div>
-											</td>
-											<td className='hv-col-date'>{day}</td>
-											<td className='hv-col-price'>{cat.label}</td>
-											<td className='hv-col-price'>{who ?? '–'}</td>
-											<td className='hv-num hv-strong'>{fmtSigned(e.amount, mode)}</td>
+			<div className='hv-panel hv-table-panel'>
+				<SmoothHeight>
+					<div key={mode} className='exp-swap'>
+						{groups.length === 0 ? (
+							<div className='oogst-empty'>
+								<i className={`fa-solid ${isUit ? 'fa-receipt' : 'fa-sack-dollar'}`} />
+								<p>{emptyText}</p>
+							</div>
+						) : (
+								<table className='hv-table' ref={tableRef}>
+									<thead>
+										<tr>
+											<th scope='col'>Omschrijving</th>
+											<th scope='col' className='hv-col-date'>Datum</th>
+											<th scope='col' className='hv-col-price'>Categorie</th>
+											<th scope='col' className='hv-col-price'>Voor</th>
+											<th scope='col' className='hv-num'>Bedrag</th>
 										</tr>
-									)
-								})}
-							</tbody>
-						))}
-					</table>
-				</div>
-			)}
+									</thead>
+									{groups.map((group) => (
+										<tbody key={group.key}>
+											<tr className='hv-group' data-flip={group.key}>
+												<th scope='rowgroup'>{monthLabel(group.key)}</th>
+												<td className='hv-col-date' />
+												<td className='hv-col-price' />
+												<td className='hv-col-price' />
+												<td className='hv-num'>{fmtSigned(group.total, mode)}</td>
+											</tr>
+											{group.items.map((e) => {
+												const cat = resolve(e)
+												const name = assigneeName(e)
+												const who = name ? (e.assigneeId === currentUserId ? 'Jou' : name) : null
+												const day = new Date(e.date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })
+												return (
+													<tr
+														key={e.id}
+														data-flip={e.id}
+														className='hv-row'
+														onClick={(ev) => {
+															if (!(ev.target as HTMLElement).closest('button')) startEdit(e)
+														}}>
+														<td>
+															<div className='hv-name-text'>
+																<button
+																	type='button'
+																	className='hv-name-btn'
+																	onClick={() => startEdit(e)}
+																	aria-label={`${e.description} bewerken`}>
+																	{e.description}
+																</button>
+																<span className='hv-name-date'>
+																	{[day, cat.label, who && `voor ${who === 'Jou' ? 'jou' : who}`].filter(Boolean).join(' · ')}
+																</span>
+															</div>
+														</td>
+														<td className='hv-col-date'>{day}</td>
+														<td className='hv-col-price'>{cat.label}</td>
+														<td className='hv-col-price'>{who ?? '–'}</td>
+														<td className='hv-num hv-strong'>{fmtSigned(e.amount, mode)}</td>
+													</tr>
+												)
+											})}
+										</tbody>
+									))}
+								</table>
+						)}
+					</div>
+				</SmoothHeight>
+			</div>
 			<ConfirmModal
 				open={pendingDelete !== null}
 				title={isUit ? 'Uitgave verwijderen?' : 'Inkomst verwijderen?'}

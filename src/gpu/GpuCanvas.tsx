@@ -2557,15 +2557,14 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
         const r = rOf(el);
         items.push({ rect: r, color: el.color, selected: false });
       }
-      renderer.setBackground(p.theme === "dark" ? "#0F1A14" : "#EEF2E6");
       renderer.render(items, c);
 
       // Tekenen in CSS-pixels; de transform schaalt naar device-pixels.
       ctx.setTransform(dprRef.current, 0, 0, dprRef.current, 0, 0);
       // Overlay elke frame wissen! Zonder dit blijft elke tekening staan en
       // krijg je sporen/kopieën van gaas, voorwerpen en gewassen tijdens het
-      // slepen. De achtergrond zelf tekent WebGL (setBackground): die canvas
-      // ligt onder dit overlay, dus hier wissen haalt de bedden niet weg.
+      // slepen. De bedden tekent WebGL op een eigen canvas onder dit overlay,
+      // dus hier wissen haalt die niet weg.
       ctx.clearRect(0, 0, w, h);
 
       // Veld-omlijningen: lichte vulling + stippellijn in de eigen kleur, zodat

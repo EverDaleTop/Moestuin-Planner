@@ -8,6 +8,7 @@ import { LegalFooter } from "./LegalPage";
 import { PageLand } from "./PageLand";
 import { ConfirmModal } from "./ConfirmModal";
 import { api } from "./api";
+import { trackEvent } from "./analytics";
 
 interface Props {
   user: User;
@@ -155,6 +156,7 @@ export function ProfilePage({ user, gardenCount, theme, onToggleTheme, onBack, o
     setDeleteError(null);
     try {
       await api.deleteAccount(user.hasPassword === false ? undefined : deletePassword);
+      trackEvent("Account", "Verwijderd");
       onAccountDeleted();
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Account verwijderen mislukt.");

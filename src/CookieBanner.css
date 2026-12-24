@@ -1,0 +1,67 @@
+.cookie-banner {
+  position: fixed;
+  left: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 390;
+  width: min(420px, calc(100vw - 40px));
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--font-body);
+  /* Even wachten, zodat hij pas komt als de pagina zelf er staat. */
+  animation: cookie-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+}
+.cookie-banner.is-leaving { animation: cookie-out 0.35s ease-in-out both; }
+@keyframes cookie-in {
+  from { opacity: 0; transform: translateY(24px); }
+}
+@keyframes cookie-out {
+  to { opacity: 0; transform: translateY(24px); }
+}
+@keyframes cookie-fade-in { from { opacity: 0; } }
+@keyframes cookie-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cookie-banner { animation-name: cookie-fade-in; }
+  .cookie-banner.is-leaving { animation-name: cookie-fade-out; }
+}
+.cookie-banner h2 { margin: 0 0 8px; font-size: 22px; font-weight: 800; }
+.cookie-banner p { margin: 0 0 18px; font-size: 15px; line-height: 1.55; color: var(--ink-soft); }
+.cookie-banner a { color: var(--primary); font-weight: 700; }
+
+.cookie-actions { display: flex; gap: 10px; }
+.cookie-actions button {
+  flex: 1 1 0;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 700 15px var(--font-body);
+  cursor: pointer;
+  transition: background-color 0.25s ease;
+}
+.cookie-actions button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 86%, var(--ink));
+  border-color: transparent;
+}
+.cookie-actions button:active:not(:disabled) { transform: none; }
+
+.cookie-choice { margin-top: 18px; padding: 20px; background: var(--bg); border-radius: var(--radius-m); }
+.legal-body .cookie-choice p { margin: 0 0 14px; font-weight: 700; color: var(--ink); }
+.cookie-choice .cookie-actions { max-width: 340px; }
+
+@media (max-width: 600px) {
+  .cookie-banner {
+    left: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+    padding: 18px;
+    border-radius: var(--radius-m);
+  }
+  .cookie-banner h2 { font-size: 20px; }
+  .cookie-banner p { margin-bottom: 14px; font-size: 14px; }
+}

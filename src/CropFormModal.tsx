@@ -5,6 +5,7 @@ import { CropGlyph, IconPicker } from "./CropIconPicker";
 import { DEFAULT_CROP_ICON_IMAGE, imageKeyForName } from "./cropIconImages";
 import { MONTHS_SHORT, sowWindowText } from "./sowing";
 import { api } from "./api";
+import { trackEvent } from "./analytics";
 
 const BLANK: Omit<Crop, "id"> = {
   name: "",
@@ -185,6 +186,7 @@ function SeedUrlImport({
     setDone(null);
     try {
       const found = await api.lookupSeed(url.trim());
+      trackEvent("Gewassen", "Zaadlink opgehaald");
       const months =
         found.sowStart && found.sowEnd
           ? `${MONTHS_SHORT[found.sowStart - 1]}–${MONTHS_SHORT[found.sowEnd - 1]}`

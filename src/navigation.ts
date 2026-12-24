@@ -33,7 +33,7 @@ function skipIntroAnimations(): void {
   }
 }
 
-const PAGE_ANIMATIONS = new Set(["page-in", "as-grow"]);
+const PAGE_ANIMATIONS = new Set(["page-in", "as-grow", "canvas-in"]);
 /** Ruim langer dan de animaties: eerst de inhoud, daarna de laatste plant. */
 const PAGE_MS = { nav: 900, grow: 2200 };
 let pageTimers: number[] = [];

@@ -7,6 +7,8 @@ import App, { restoreLastGarden } from './App.tsx'
 import { CustomScrollbars } from './CustomScrollbars.tsx'
 import { OfflineBanner } from './OfflineBanner.tsx'
 import { ErrorBoundary } from './ErrorBoundary.tsx'
+import { CookieBanner } from './CookieBanner.tsx'
+import { startAnalytics } from './analytics.ts'
 import { startNavigation } from './navigation.ts'
 import { restorePhotos } from './photoCache.ts'
 
@@ -22,6 +24,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 startNavigation()
 restoreLastGarden()
+startAnalytics()
 
 const root = document.getElementById('root')!
 
@@ -33,6 +36,7 @@ function start() {
       </ErrorBoundary>
       <CustomScrollbars />
       <OfflineBanner />
+      <CookieBanner />
     </StrictMode>,
   )
   // Bij openen en verversen schuift de hele pagina in één keer zacht omhoog.

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Navbar } from "./Navbar";
 import { LogoMark } from "./Logo";
 import { PageLand } from "./PageLand";
+import { CookieChoice } from "./CookieBanner";
 import { ThemeToggle } from "./ThemeToggle";
 import type { Theme } from "./useTheme";
 import { LEGAL_INFO, LEGAL_UPDATED } from "./legal";
@@ -12,7 +13,7 @@ import "./LegalPage.css";
 const PAGE_TITLES: Record<LegalPageKind, string> = {
   privacy: "Privacybeleid",
   voorwaarden: "Gebruiksvoorwaarden",
-  cookies: "Cookieverklaring",
+  cookies: "Cookiebeleid",
 };
 
 /** Korte namen voor de tabs, zodat ze ook op een telefoon naast elkaar passen. */
@@ -56,7 +57,8 @@ const SECTIONS: Record<LegalPageKind, { id: string; title: string }[]> = {
     { id: "recht", title: "Toepasselijk recht" },
   ],
   cookies: [
-    { id: "geen-tracking", title: "Geen advertenties of statistieken" },
+    { id: "keuze", title: "Jouw keuze" },
+    { id: "statistieken", title: "Statistiekcookies" },
     { id: "lokale-opslag", title: "Wat we lokaal opslaan" },
     { id: "google-en-webshops", title: "Google en webshops" },
     { id: "opruimen", title: "Zelf opruimen" },
@@ -67,8 +69,9 @@ const SECTIONS: Record<LegalPageKind, { id: string; title: string }[]> = {
 /** De hoofdpunten bovenaan elke pagina. */
 const SUMMARIES: Record<LegalPageKind, { lead: string; text: string }[]> = {
   privacy: [
-    { lead: "Geen advertenties", text: "We verkopen je gegevens niet en volgen je niet." },
+    { lead: "Geen advertenties", text: "We verkopen je gegevens niet." },
     { lead: "Alleen wat nodig is", text: "Je account en wat je zelf in je tuinen invoert." },
+    { lead: "Statistieken zijn een keuze", text: "We meten je gebruik alleen als je dat toestaat." },
     { lead: "Google is een keuze", text: "Pas als je op de Google-knop klikt, krijgt Google gegevens." },
     { lead: "Zelf verwijderen", text: "Je wist je account en je eigen tuinen via je profiel." },
   ],
@@ -79,12 +82,34 @@ const SUMMARIES: Record<LegalPageKind, { lead: string; text: string }[]> = {
     { lead: "Stoppen kan altijd", text: "Je verwijdert je account zelf via je profiel." },
   ],
   cookies: [
-    { lead: "Geen eigen cookies", text: "En ook geen advertenties, tracking of statistieken." },
-    { lead: "Google na een klik", text: "Alleen inloggen met Google plaatst een cookie." },
+    { lead: "Statistieken zijn een keuze", text: "Zonder jouw toestemming meten we niets." },
+    { lead: "Google na een klik", text: "Pas als je op de Google-knop klikt, plaatst Google een cookie." },
     { lead: "Wel lokale opslag", text: "Zo blijf je ingelogd en opent de app snel." },
     { lead: "Uitloggen ruimt op", text: "Je sessie, tuinen en foto's verdwijnen uit de browser." },
   ],
 };
+
+/** De cookies van Matomo, alleen na toestemming. */
+const COOKIE_ROWS: typeof STORAGE_ROWS = [
+  {
+    name: "Bezoeker",
+    keys: "_pk_id.*",
+    purpose: "Herkennen dat dezelfde browser terugkomt, met een willekeurig nummer.",
+    kept: "13 maanden.",
+  },
+  {
+    name: "Bezoek",
+    keys: "_pk_ses.*",
+    purpose: "Acties binnen één bezoek bij elkaar houden.",
+    kept: "30 minuten na je laatste actie.",
+  },
+  {
+    name: "Herkomst",
+    keys: "_pk_ref.*",
+    purpose: "Onthouden via welke website je binnenkwam.",
+    kept: "6 maanden.",
+  },
+];
 
 /** Alles wat de app in de browser bewaart. */
 const STORAGE_ROWS: { name: string; keys: string; purpose: string; kept: string }[] = [
@@ -119,9 +144,15 @@ const STORAGE_ROWS: { name: string; keys: string; purpose: string; kept: string 
     kept: "Tot je teruggaat naar je tuinen of uitlogt.",
   },
   {
+    name: "Cookiekeuze",
+    keys: "mp_consent",
+    purpose: "Onthouden of je statistiekcookies toestaat.",
+    kept: "Na 6 maanden vragen we het opnieuw.",
+  },
+  {
     name: "Weergave",
-    keys: "mp-theme, mp_editor_tab, mp_snap",
-    purpose: "Het thema, de laatste editor-tab en je rastervoorkeur onthouden.",
+    keys: "mp-theme, mp_editor_tab, mp_snap, mp_updates_seen",
+    purpose: "Het thema, de laatste editor-tab en je rastervoorkeur onthouden, en welke updates je zag.",
     kept: "Tot je je browsergegevens wist.",
   },
   {
@@ -144,33 +175,50 @@ function Section({ page, n, children }: { page: LegalPageKind; n: number; childr
   );
 }
 
-/** Het onderdeel dat nu bovenaan in beeld staat. */
-function useActiveSection(page: LegalPageKind): string {
+/**
+ * Het onderdeel dat nu in beeld staat, plus een functie om er een te kiezen.
+ * Een gekozen onderdeel blijft gemarkeerd tot de bezoeker zelf scrolt: de laatste
+ * onderdelen kunnen niet tot bovenaan het scherm komen.
+ */
+function useActiveSection(page: LegalPageKind): [string, (id: string) => void] {
   const [active, setActive] = useState(SECTIONS[page][0].id);
+  const picked = useRef(false);
+  const pick = useCallback((id: string) => {
+    picked.current = true;
+    setActive(id);
+  }, []);
   useEffect(() => {
+    picked.current = false;
     const update = () => {
+      if (picked.current) return;
       const sections = SECTIONS[page];
-      const root = document.documentElement;
+      const view = window.innerHeight;
+      const left = document.documentElement.scrollHeight - view - window.scrollY;
+      // Vlak voor het einde zakt de meetlijn mee, zodat elk onderdeel aan de beurt komt.
+      const nearEnd = window.scrollY > 0 ? Math.max(0, 1 - left / view) : 0;
+      const line = 140 + nearEnd * (view - 140);
       let current = sections[0].id;
-      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= root.scrollHeight - 4) {
-        current = sections[sections.length - 1].id;
-      } else {
-        for (const { id } of sections) {
-          const el = document.getElementById(id);
-          if (el && el.getBoundingClientRect().top <= 140) current = id;
-        }
+      for (const { id } of sections) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= line) current = id;
       }
       setActive(current);
     };
+    const release = () => {
+      picked.current = false;
+    };
+    const takeOver = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    takeOver.forEach((type) => window.addEventListener(type, release, { passive: true }));
     update();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     return () => {
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      takeOver.forEach((type) => window.removeEventListener(type, release));
     };
   }, [page]);
-  return active;
+  return [active, pick];
 }
 
 function TocLinks({ page, active, onPick }: { page: LegalPageKind; active?: string; onPick?: () => void }) {
@@ -184,6 +232,34 @@ function TocLinks({ page, active, onPick }: { page: LegalPageKind; active?: stri
         </li>
       ))}
     </ol>
+  );
+}
+
+function StorageTable({ rows }: { rows: typeof STORAGE_ROWS }) {
+  return (
+    <table className="legal-storage" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Wat</th>
+          <th role="columnheader">Waarvoor</th>
+          <th role="columnheader">Hoe lang</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {rows.map((row) => (
+          <tr key={row.keys} role="row">
+            <th scope="row" role="rowheader">
+              {row.name}
+              <code>{row.keys}</code>
+            </th>
+            <td role="cell">{row.purpose}</td>
+            <td role="cell" className="legal-kept">
+              {row.kept}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -283,9 +359,18 @@ function PrivacyContent() {
           <li>
             Gegevens die lokaal in je browser worden bewaard, zoals je
             voorkeuren en een kopie van je tuinen. Zie de{" "}
-            <a href="/cookies">cookieverklaring</a>.
+            <a href="/cookies">cookiebeleid</a>.
           </li>
         </ul>
+
+        <h3>Statistieken, alleen met toestemming</h3>
+        <p>
+          Sta je statistiekcookies toe, dan verwerken we een willekeurig
+          bezoekersnummer, een ingekort IP-adres, je browser, apparaat en
+          schermgrootte, de website waar je vandaan komt, de schermen die je
+          opent en wat je in de app doet, zoals “bed getekend” of “taak
+          afgerond”. Wat je zelf intypt, sturen we niet mee.
+        </p>
       </Section>
 
       <Section page="privacy" n={3}>
@@ -302,6 +387,11 @@ function PrivacyContent() {
           <li>
             <strong>Om je met Google te laten inloggen</strong>, als je daar
             zelf voor kiest. Grondslag: uitvoering van de overeenkomst.
+          </li>
+          <li>
+            <strong>Om te zien hoe Oogstplan wordt gebruikt</strong> en de app
+            te verbeteren. Grondslag: jouw toestemming, die je altijd kunt
+            intrekken via het <a href="/cookies#keuze">cookiebeleid</a>.
           </li>
           <li>
             <strong>Om aan de wet te voldoen</strong>, bijvoorbeeld bij een
@@ -331,6 +421,10 @@ function PrivacyContent() {
             tuin opslaat, blijft daar staan.
           </li>
           <li>
+            Statistieken per bezoek bewaren we maximaal 13 maanden. Daarna
+            houden we alleen totalen over, zonder losse bezoeken.
+          </li>
+          <li>
             Technische logbestanden bewaren we zo kort als nodig is voor
             beveiliging en foutopsporing.
           </li>
@@ -358,8 +452,8 @@ function PrivacyContent() {
         </p>
         <ul className="legal-list">
           <li>
-            <strong>Onze hostingpartij</strong>, waar de website, de server en
-            de database draaien.
+            <strong>Onze hostingpartij</strong>, waar de website, de server, de
+            database en onze eigen statistieken (Matomo) draaien.
           </li>
           <li>
             <strong>Google</strong>, alleen als je op “Doorgaan met Google”
@@ -390,11 +484,11 @@ function PrivacyContent() {
 
       <Section page="privacy" n={6}>
         <p>
-          Oogstplan gebruikt geen marketing- of analysediensten en plaatst zelf
-          geen cookies. We bewaren wel functionele gegevens in je browser, zoals
+          Sta je dat toe, dan plaatsen we statistiekcookies van Matomo, dat op
+          onze eigen website draait. Marketingcookies gebruiken we niet. We bewaren ook functionele gegevens in je browser, zoals
           je sessie, je voorkeuren en een kopie van je tuinen. Kies je voor
           inloggen met Google, dan plaatst Google wel een cookie. Meer details staan in de{" "}
-          <a href="/cookies">cookieverklaring</a>.
+          <a href="/cookies">cookiebeleid</a>.
         </p>
       </Section>
 
@@ -642,50 +736,58 @@ function CookiesContent() {
   return (
     <>
       <p className="legal-intro">
-        Hier lees je wat Oogstplan in je browser bewaart, waarom dat nodig is en
-        hoe je het weer weghaalt.
+        Hier lees je welke cookies Oogstplan gebruikt, wat de app in je browser
+        bewaart en hoe je het weer weghaalt.
       </p>
 
       <Section page="cookies" n={1}>
         <p>
-          We volgen je niet en gebruiken de opslag hieronder alleen om de app te
-          laten werken. Voor inloggen met Google lees je{" "}
-          <a href="#google-en-webshops">Google en webshops</a>.
+          Statistiekcookies plaatsen we alleen als jij dat toestaat. Weiger je,
+          dan werkt Oogstplan precies hetzelfde. Trek je je toestemming in, dan
+          stoppen we meteen met meten en wissen we deze cookies.
         </p>
+        <CookieChoice />
       </Section>
 
       <Section page="cookies" n={2}>
         <p>
-          De onderstaande gegevens staan in de opslag van je browser
+          Met Matomo zien we hoe Oogstplan wordt gebruikt en wat beter kan.
+          Matomo draait op onze eigen website; we delen de cijfers niet met
+          advertentiebedrijven.
+        </p>
+        <StorageTable rows={COOKIE_ROWS} />
+        <h3>Wat we meten</h3>
+        <ul className="legal-list">
+          <li>welke schermen je opent, zonder de naam of het nummer van je tuin;</li>
+          <li>
+            wat je doet, zoals inloggen, een bed tekenen, een oogst noteren, een
+            taak afronden of een tuin delen;
+          </li>
+          <li>
+            welke gewassen uit onze standaardlijst worden geplant, gezaaid en
+            geoogst; een gewas met een eigen naam telt als “Eigen gewas”;
+          </li>
+          <li>
+            je browser, apparaat, schermgrootte, ingekort IP-adres en de website
+            waar je vandaan komt.
+          </li>
+        </ul>
+        <p>
+          Je gebruikersnaam, notities, bedragen en links sturen we niet mee.
+        </p>
+      </Section>
+
+      <Section page="cookies" n={3}>
+        <p>
+          Deze opslag is nodig om de app te laten werken en je voorkeuren te
+          onthouden. Daarvoor vragen we geen toestemming. De gegevens staan in de opslag van je browser
           (<code>localStorage</code>, <code>IndexedDB</code> en{" "}
           <code>Cache Storage</code>). Als je uitlogt of je account
           verwijdert, wissen we je sessie, de kopie van je tuinen, de
           productfoto&apos;s en de onthouden schermen. Voorkeuren zoals het
           thema en je meldingsinstellingen blijven staan.
         </p>
-        <table className="legal-storage" role="table">
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">Wat</th>
-              <th role="columnheader">Waarvoor</th>
-              <th role="columnheader">Hoe lang</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {STORAGE_ROWS.map((row) => (
-              <tr key={row.keys} role="row">
-                <th scope="row" role="rowheader">
-                  {row.name}
-                  <code>{row.keys}</code>
-                </th>
-                <td role="cell">{row.purpose}</td>
-                <td role="cell" className="legal-kept">
-                  {row.kept}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <StorageTable rows={STORAGE_ROWS} />
         <p className="legal-note">
           * Verloopt je sessie vanzelf, dan blijven deze gegevens staan tot iemand
           anders in deze browser inlogt of je je browsergegevens wist.
@@ -698,7 +800,7 @@ function CookiesContent() {
         </p>
       </Section>
 
-      <Section page="cookies" n={3}>
+      <Section page="cookies" n={4}>
         <p>
           Klik je op “Doorgaan met Google”, dan laadt je browser de inlogknop
           rechtstreeks bij Google. Klik je daar niet op, dan maakt je browser
@@ -723,7 +825,7 @@ function CookiesContent() {
         </p>
       </Section>
 
-      <Section page="cookies" n={4}>
+      <Section page="cookies" n={5}>
         <p>
           Je kunt de opgeslagen gegevens verwijderen via de instellingen van je
           browser (meestal onder “Privacy” of “Sitegegevens”). Log op een
@@ -733,10 +835,10 @@ function CookiesContent() {
         </p>
       </Section>
 
-      <Section page="cookies" n={5}>
+      <Section page="cookies" n={6}>
         <p>
           Hoe we met persoonsgegevens omgaan, staat in het{" "}
-          <a href="/privacy">privacybeleid</a>. Vragen over deze verklaring? Mail
+          <a href="/privacy">privacybeleid</a>. Vragen over dit beleid? Mail
           naar <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>.
         </p>
       </Section>
@@ -754,21 +856,36 @@ export function LegalPage({
   page: LegalPageKind;
   theme: Theme;
   onToggleTheme: () => void;
-}) {  const active = useActiveSection(page);
+}) {
+  const [active, pick] = useActiveSection(page);
   const mobileTocRef = useRef<HTMLDetailsElement>(null);
 
   // De inhoud bestaat pas na het renderen, dus een link met #onderdeel zelf volgen.
   useEffect(() => {
     const id = window.location.hash.slice(1);
     if (!id) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     const jump = () => document.getElementById(id)?.scrollIntoView();
     jump();
     // Lettertypen verschuiven de tekst nog; daarna opnieuw uitlijnen.
     void document.fonts.ready.then(() => requestAnimationFrame(jump));
   }, []);
 
+  // Links naar een onderdeel scrollen soepel en laten het adres met rust.
+  const onSectionLink = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const link = (e.target as Element).closest<HTMLAnchorElement>("a[href^='#']");
+    const id = link?.getAttribute("href")?.slice(1);
+    const section = id ? document.getElementById(id) : null;
+    if (!id || !section) return;
+    e.preventDefault();
+    pick(id);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    section.scrollIntoView({ behavior: calm ? "auto" : "smooth" });
+  };
+
   return (
-    <div className="legal-shell">
+    <div className="legal-shell" onClick={onSectionLink}>
       <Navbar
         className="navbar-legal"
         brand={

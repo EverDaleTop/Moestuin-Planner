@@ -35,7 +35,26 @@ const ROW: [string, number, number][] = [
   ["sunflower", 2320, 1],
 ];
 
+const HILL_FAR = "M0 170C260 80 560 110 860 165S1460 80 1800 140S2240 110 2400 150V400H0Z";
+const HILL = "M0 225C300 170 560 240 880 214S1440 165 1760 218S2200 190 2400 222V400H0Z";
+
 const SOIL_EDGE = Array.from({ length: WIDTH / 120 - 1 }, (_, i) => `T${(i + 2) * 120} 272`).join("");
+
+/** Alleen lucht en heuvels, voor achter het canvas: planten zouden daar afleiden van de tuin zelf. */
+export function CanvasLand() {
+  return (
+    <svg
+      className="canvas-land"
+      viewBox={`0 72 ${WIDTH} 230`}
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="as-hill-far" d={HILL_FAR} />
+      <path className="as-hill" d={HILL} />
+    </svg>
+  );
+}
 
 /** Sluit een pagina af. `children` (de voettekst) staat op de aarde onder de planten. */
 export function PageLand({ children }: { children?: ReactNode }) {
@@ -48,8 +67,8 @@ export function PageLand({ children }: { children?: ReactNode }) {
         aria-hidden="true"
         focusable="false"
       >
-        <path className="as-hill-far" d="M0 170C260 80 560 110 860 165S1460 80 1800 140S2240 110 2400 150V400H0Z" />
-        <path className="as-hill" d="M0 225C300 170 560 240 880 214S1440 165 1760 218S2200 190 2400 222V400H0Z" />
+        <path className="as-hill-far" d={HILL_FAR} />
+        <path className="as-hill" d={HILL} />
         <path className="as-soil" d={`M0 272Q60 265 120 272${SOIL_EDGE}V402H0Z`} />
         <path className="as-soil-deep" d="M0 358Q300 344 600 356T1200 354T1800 357T2400 352V402H0Z" />
         <g className="land-crops" transform="translate(0 272)">

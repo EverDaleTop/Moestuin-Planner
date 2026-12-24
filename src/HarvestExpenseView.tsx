@@ -439,15 +439,18 @@ export function HarvestView({
 													{best && <span className="hv-month-val">{fmtKg(m.kg)}</span>}
 												</div>
 											)}
+											{m.kg > 0 && (
+												<span
+													className={`hv-tip${i < 2 ? ' is-left' : i > 9 ? ' is-right' : ''}`}
+													style={{ bottom: `calc(${Math.max((m.kg / maxKg) * 100, 2)}% + 10px)` }}
+													aria-hidden="true">
+													<span className="hv-tip-title">{full}</span>
+													<span className="hv-tip-row">Geoogst <strong>{fmtKg(m.kg)}</strong></span>
+													{m.money > 0 && <span className="hv-tip-row">Waarde <strong>{fmtEuro(m.money)}</strong></span>}
+												</span>
+											)}
 										</div>
 										<span className="hv-month-name">{m.label.replace('.', '')}</span>
-										{m.kg > 0 && (
-											<span className={`hv-tip${i < 2 ? ' is-left' : i > 9 ? ' is-right' : ''}`} aria-hidden="true">
-												<strong>{fmtKg(m.kg)}</strong>
-												{full}
-												{m.money > 0 && ` · ${fmtEuro(m.money)}`}
-											</span>
-										)}
 									</div>
 								)
 							})}

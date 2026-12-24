@@ -68,10 +68,6 @@ export class GpuRenderer {
   private buffer: WebGLBuffer;
   private canvas: HTMLCanvasElement;
   private view = { width: 0, height: 0 };
-  /** effen achtergrondkleur van het canvas (thema) */
-  private bgBase: [number, number, number, number] = [1, 1, 1, 1];
-  /** laatst gezette achtergrond (hex), zodat we niet elke frame parsen */
-  private bgHex = "";
   /** herbruikbare vertexbuffer: geen Float32Array per frame (GC-hikjes) */
   private data = new Float32Array(0);
   /** geparseerde kleuren per hex-string, één keer per kleur */
@@ -79,9 +75,9 @@ export class GpuRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    // alpha uit: het canvas is volledig dekkend en tekent zelf zijn
-    // achtergrondkleur, dus nergens compositing of CSS in de weg.
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false });
+    // alpha aan: naast de bedden is het canvas doorzichtig, zodat de lucht en
+    // de heuvels erachter (CanvasLand) zichtbaar blijven.
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
     this.program = this.buildProgram(VERT_SRC, FRAG_SRC);
@@ -146,14 +142,6 @@ export class GpuRenderer {
     this.view = { width: cssWidth, height: cssHeight };
   }
 
-  /** Effen achtergrondkleur van het canvas (thema). Geen gradient: het canvas
- *  wist hiermee en tekent de elementen erbovenop, precies als eerst. */
-  setBackground(base: string) {
-    if (base === this.bgHex) return;
-    this.bgHex = base;
-    this.bgBase = hexToRgba(base, 1);
-  }
-
   /** Kleur uit de cache (hex → rgba), zodat renderen niet elke frame parset. */
   private rgba(hex: string): [number, number, number, number] {
     let c = this.colorCache.get(hex);
@@ -174,8 +162,8 @@ export class GpuRenderer {
     gl.disable(gl.BLEND);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
 
-    // 1. achtergrond: effen thema-kleur (zoals eerst, zonder gradient)
-    gl.clearColor(this.bgBase[0], this.bgBase[1], this.bgBase[2], 1);
+    // 1. leeg en doorzichtig: de achtergrond ligt in CSS achter het canvas
+    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     if (items.length === 0) return;

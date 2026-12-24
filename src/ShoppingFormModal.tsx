@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ShoppingItem } from "./types";
 import { SheetModal } from "./SheetModal";
 import { api } from "./api";
+import { trackEvent } from "./analytics";
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from "./expenseCategories";
 import { CategoryDropdown } from "./CategoryDropdown";
 
@@ -147,6 +148,7 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
     setFetchMsg("");
     try {
       const info = await api.previewLink(u);
+      trackEvent("Boodschappen", "Productlink opgehaald");
       let filled = 0;
       if (info.title && !title.trim()) { setTitle(info.title); filled++; }
       if (info.price !== undefined && !price) { setPrice(String(info.price)); filled++; }

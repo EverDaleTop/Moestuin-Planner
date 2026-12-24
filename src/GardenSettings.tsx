@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Garden, Crop } from "./types";
 import type { PresenceMember } from "./realtime";
 import { api, inviteUrl } from "./api";
+import { trackEvent } from "./analytics";
 import { ConfirmModal } from "./ConfirmModal";
 import { CategoryDropdown } from "./CategoryDropdown";
 import {
@@ -127,6 +128,7 @@ export function GardenSettings({
     if (navigator.share) {
       try {
         await navigator.share(shareData);
+        trackEvent("Samenwerken", "Link gedeeld");
         setShared("shared");
         window.setTimeout(() => setShared("idle"), 1500);
         return;
@@ -138,6 +140,7 @@ export function GardenSettings({
     // Fallback voor browsers/apparaten zonder Web Share: link kopiëren.
     try {
       await navigator.clipboard.writeText(link);
+      trackEvent("Samenwerken", "Link gekopieerd");
       setShared("copied");
       window.setTimeout(() => setShared("idle"), 1500);
     } catch {
@@ -178,6 +181,7 @@ export function GardenSettings({
     setError(null);
     try {
       const updated = await api.share(garden.id, username);
+      trackEvent("Samenwerken", "Lid toegevoegd");
       onGardenUpdated(updated);
       setNewMember("");
     } catch (err: unknown) {

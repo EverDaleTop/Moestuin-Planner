@@ -11,6 +11,7 @@ import { PageLand } from "./PageLand";
 import { ShareModal } from "./ShareModal";
 import { useCollapseForm } from "./useCollapseForm";
 import { api, inviteUrl } from "./api";
+import { trackEvent } from "./analytics";
 import { PX_PER_M } from "./storage";
 
 interface Props {
@@ -146,6 +147,7 @@ export function GardenList({
     if (!shareFor) return;
     try {
       await navigator.clipboard.writeText(inviteUrl(shareFor));
+      trackEvent("Samenwerken", "Link gekopieerd");
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {

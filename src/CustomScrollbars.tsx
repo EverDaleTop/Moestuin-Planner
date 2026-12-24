@@ -16,6 +16,8 @@ function idOf(el: Element): number {
 const MIN_THUMB = 32;
 const TICK_MS = 200;
 const EDGE = 4;
+/** Het elementenpaneel heeft ruime ronde hoeken: de balk begint pas daar voorbij. */
+const sheetEdge = (el: HTMLElement) => (el.matches(".insp") ? 22 : EDGE);
 
 interface Bar {
   id: number;
@@ -88,8 +90,9 @@ export function CustomScrollbars() {
         // dus altijd `padding-top` te laag; compenseer dat zodat de track wel
         // bovenaan de zichtbare rand begint (en dus ook niet onderaan uitsteekt).
         const padTop = parseFloat(getComputedStyle(el).paddingTop) || 0;
-        const trackTop = EDGE + gripH;
-        const trackH = Math.max(MIN_THUMB, el.clientHeight - trackTop - EDGE);
+        const edge = sheetEdge(el);
+        const trackTop = Math.max(edge, EDGE + gripH);
+        const trackH = Math.max(MIN_THUMB, el.clientHeight - trackTop - edge);
         const thumbHeight = Math.max(
           MIN_THUMB,
           Math.min(trackH, (trackH * el.clientHeight) / el.scrollHeight),
@@ -247,7 +250,8 @@ export function CustomScrollbars() {
     if (shell && d.el === shell) {
       const gripEl = d.el.querySelector(".insp-grip") as HTMLElement | null;
       const gripH = gripEl && gripEl.offsetHeight > 0 ? gripEl.offsetHeight : 0;
-      trackH = Math.max(MIN_THUMB, d.el.clientHeight - EDGE - gripH - EDGE);
+      const edge = sheetEdge(d.el);
+      trackH = Math.max(MIN_THUMB, d.el.clientHeight - Math.max(edge, EDGE + gripH) - edge);
     } else if (shell) {
       trackH = Math.max(MIN_THUMB, d.el.offsetHeight - EDGE * 2);
     } else {

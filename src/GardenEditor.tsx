@@ -1,6 +1,7 @@
 ﻿import {
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -31,7 +32,7 @@ import { TodoListView } from './TodoListView'
 import { PlantCatalog } from './PlantDatabase'
 import { CalendarView } from './CalendarView'
 import { GardenSettings } from './GardenSettings'
-import { PageLand } from './PageLand'
+import { CanvasLand, PageLand } from './PageLand'
 import { SidebarThemeRow } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 import { sowableInMonth } from './sowing'
@@ -109,6 +110,7 @@ function NavMenu({
 	// sluitanimatie blijft die staan, zodat de markering niet verspringt
 	// voordat het menu weg is.
 	const frozenKey = useRef<string | null>(null)
+	const openRef = useRef(false)
 
 	const cancelClose = () => {
 		if (closeTimer.current !== null) {
@@ -123,6 +125,7 @@ function NavMenu({
 
 	const openNow = () => {
 		cancelClose()
+		openRef.current = true
 		frozenKey.current = null
 		setClosing(false)
 		setOpen(true)
@@ -130,21 +133,28 @@ function NavMenu({
 
 	const requestClose = () => {
 		cancelClose()
+		// Al dicht (bv. net een keuze gemaakt)? Dan niet opnieuw tonen om te sluiten:
+		// het 'muis is weg'-signaal komt pas nadat het menu verdwenen is.
+		if (!openRef.current) return
 		frozenKey.current = activeKey
 		setClosing(true)
 		closeAnimTimer.current = window.setTimeout(() => {
+			openRef.current = false
 			setOpen(false)
 			setClosing(false)
 			closeAnimTimer.current = null
-		}, 120)
+			// iets langer dan ge-menu-out in App.css, anders wordt de uitfade afgekapt
+		}, 240)
 	}
 
-	// Een keuze sluit direct: anders staat het menu nog in beeld tijdens de paginawissel.
-	const closeNow = () => {
+	// Een keuze sluit het menu in dezelfde stap als de paginawissel. Zo vervaagt
+	// het mee met de overgang, in plaats van er een beeld eerder uit te springen.
+	useLayoutEffect(() => {
 		cancelClose()
+		openRef.current = false
 		setOpen(false)
 		setClosing(false)
-	}
+	}, [activeKey])
 
 	// Hover opent, met een kleine vertraging bij sluiten zodat je van de tab
 	// naar het menu kunt bewegen zonder dat het dichtklapt.
@@ -190,8 +200,9 @@ function NavMenu({
 									shownActive ? 'ge-menu-item is-active' : 'ge-menu-item'
 								}
 								onClick={() => {
-									closeNow()
-									onSelect(i.key)
+									cancelClose()
+									if (i.key === activeKey) requestClose()
+									else onSelect(i.key)
 								}}>
 								<span className='ge-menu-name'>{i.label}</span>
 								{!!i.count && <span className='ge-menu-count'>{i.count}</span>}
@@ -990,6 +1001,7 @@ export function GardenEditor(props: Props) {
 			{editorTab === 'canvas' ? (
 				<div className='ge-body' key='canvas'>
 					<div className='ge-canvas'>
+						<CanvasLand />
 						<GardenCanvas
 							elements={garden.elements}
 							catalog={catalog}
