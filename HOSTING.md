@@ -145,7 +145,7 @@ npm install
 npm run dev
 ```
 
-De frontend draait via Vite en de server automatisch op poort 3001.
+De frontend draait via Vite en de server automatisch op poort 3101.
 
 Wil je lokaal toch MySQL testen, zet dan in `.env` tijdelijk:
 

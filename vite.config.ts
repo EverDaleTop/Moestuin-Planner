@@ -29,13 +29,13 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // REST API + WebSocket -> Node/Express server (server/index.ts)
+      // REST API + WebSocket -> Node/Express server (server/index.ts), zelfde poort als dev:server in package.json
       '/api': {
-        target: 'http://localhost:3001',
+        target: 'http://localhost:3101',
         changeOrigin: true,
       },
       '/ws': {
-        target: 'ws://localhost:3001',
+        target: 'ws://localhost:3101',
         ws: true,
       },
     },

@@ -12,7 +12,9 @@ const currentDir =
   typeof __dirname !== "undefined"
     ? __dirname
     : path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT ?? 3001);
+// `npm run dev` geeft --port mee: preview-tools zetten PORT soms op de Vite-poort.
+const portArg = process.argv.find((arg) => arg.startsWith("--port="))?.slice("--port=".length);
+const PORT = Number(portArg ?? process.env.PORT ?? 3001);
 const APP_URL = (process.env.APP_URL ?? "").replace(/\/$/, "");
 const DATA_FILE = process.env.DATA_FILE ?? path.join(currentDir, "..", "data", "db.json");
 

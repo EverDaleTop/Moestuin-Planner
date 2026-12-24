@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,client -c green,cyan \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:server": "tsx watch server/index.ts",
+    "dev:server": "tsx watch server/index.ts --port=3101",
     "dev:client": "vite",
     "dev:client-lan": "vite --host",
     "dev:lan": "node scripts/lan-url.mjs && concurrently -k -n server,client -c green,cyan \"npm:dev:server\" \"npm:dev:client-lan\"",
