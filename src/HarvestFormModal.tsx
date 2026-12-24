@@ -1,3 +1,4 @@
+import { fmtEuro } from "./money";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Crop, HarvestEntry } from "./types";
 import { SheetModal } from "./SheetModal";
@@ -54,10 +55,6 @@ function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function fmtEuro(v: number): string {
-  return `€${v.toFixed(2).replace(".", ",")}`;
-}
-
 function round2(v: number): number {
   return Math.round((v + Number.EPSILON) * 100) / 100;
 }
@@ -83,7 +80,7 @@ export function HarvestFormModal({
   catalog,
   plantedCropIds,
   prefill,
-  onClose,
+  onClose, onDelete,
   onSave,
 }: {
   mounted: boolean;
@@ -93,6 +90,8 @@ export function HarvestFormModal({
   plantedCropIds?: Set<string>;
   prefill?: { name: string; nonce: number } | null;
   onClose: () => void;
+  /** alleen bij bewerken: oogst verwijderen */
+  onDelete?: () => void;
   onSave: (data: Omit<HarvestEntry, "id">) => void;
 }) {
   const catalogById = useMemo(
@@ -472,6 +471,11 @@ export function HarvestFormModal({
         </div>
 
         <div className="crop-modal-actions">
+          {edit && onDelete && (
+            <button type="button" className="btn-ghost shop-form-delete" onClick={onDelete}>
+              Verwijderen
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={onClose}>
             Annuleren
           </button>

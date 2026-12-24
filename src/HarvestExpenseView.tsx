@@ -1,3 +1,4 @@
+import { fmtEuro } from "./money";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Crop, HarvestEntry } from './types'
 
@@ -5,6 +6,8 @@ import { useCollapseForm } from './useCollapseForm'
 import { HarvestFormModal } from './HarvestFormModal'
 import { ConfirmModal } from './ConfirmModal'
 import { api } from './api'
+import { CropGlyph } from './CropIconPicker'
+import { useFlip } from './useFlip'
 
 interface Props {
 	catalog: Crop[]
@@ -22,9 +25,13 @@ function todayStr(): string {
 	return new Date().toISOString().slice(0, 10)
 }
 
-function fmtEuro(v: number): string {
-	return `€${v.toFixed(2).replace('.', ',')}`
+/** Kilo's op z'n Nederlands, zonder overbodige nullen: 1,5 kg */
+function fmtKg(v: number): string {
+	return `${v.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} kg`
 }
+
+/** Zoveel gewassen tonen we voordat de rest achter "Toon alle" gaat. */
+const TOP_CROPS = 6
 
 /** "2026-03" -> "maart 2026" */
 function monthLabel(key: string): string {
@@ -64,26 +71,9 @@ function monthlySeries(harvests: HarvestEntry[], months: number) {
 	}))
 }
 
-/** Supermarktprijs per kilo voor een oogstregel, of null als er geen link is. */
-function storePerKg(h: HarvestEntry): number | null {
-	if (!h.storePrice || !h.storeWeightKg || h.storeWeightKg <= 0) return null
-	return h.storePrice / h.storeWeightKg
-}
-
 /** Rond af op twee decimalen zonder de drijvende-komma-afronding van JS. */
 function round2(v: number): number {
 	return Math.round((v + Number.EPSILON) * 100) / 100
-}
-
-/**
- * Hoeveel de oogst je bespaart: wat je in de winkel had moeten betalen.
- * De prijs per kilo komt uit de productlink en staat in pricePerKg, dus de
- * besparing is de hoeveelheid keer die winkelprijs. Zonder productlink is er
- * geen betrouwbare supermarktprijs en tonen we niets.
- */
-function savingOf(h: HarvestEntry): number | null {
-	if (storePerKg(h) === null || h.pricePerKg <= 0) return null
-	return h.quantity * h.pricePerKg
 }
 
 /** Vergelijkings sleutel voor het gewas, zodat "Tomaat" en "tomaat" samenvallen. */
@@ -148,13 +138,8 @@ export function HarvestView({
 	const [refError, setRefError] = useState<string | null>(null)
 
 	const totalKg = harvests.reduce((s, h) => s + h.quantity, 0)
-	const totalSaving = harvests.reduce((s, h) => s + (savingOf(h) ?? 0), 0)
-	const comparedCount = harvests.filter((h) => savingOf(h) !== null).length
-	/** Zonder productlink is pricePerKg een schatting, dus telt die niet mee. */
-	const totalRevenue = harvests.reduce(
-		(s, h) => s + (storePerKg(h) === null ? 0 : h.quantity * h.pricePerKg),
-		0,
-	)
+	/** Alle ingevulde prijzen, net als de kolom Waarde in de tabel. */
+	const totalValue = harvests.reduce((s, h) => s + h.quantity * h.pricePerKg, 0)
 
 	const catalogById = useMemo(
 		() => new Map(catalog.map((c) => [c.id, c] as const)),
@@ -285,6 +270,11 @@ export function HarvestView({
 	}, [harvests, cropNameOf])
 	const maxCropKg = Math.max(...perCrop.map((c) => c.kg), 1)
 	const hasCharts = harvests.length > 0
+	const [allCrops, setAllCrops] = useState(false)
+	const shownCrops = allCrops ? perCrop : perCrop.slice(0, TOP_CROPS)
+	const tableRef = useFlip<HTMLTableElement>(
+		groups.map((g) => `${g.key}:${g.items.map((h) => h.id).join()}`).join('|'),
+	)
 
 	const resetForm = () => {
 		setCropName('')
@@ -319,6 +309,12 @@ export function HarvestView({
 	useEffect(() => {
 		if (!sheet.mounted) setEditEntry(null)
 	}, [sheet.mounted])
+	/** Verwijderen zit in het bewerkvenster: eerst dat sluiten, dan bevestigen. */
+	const askDelete = () => {
+		if (!editEntry) return
+		setPendingDelete(editEntry)
+		closeForm()
+	}
 	const saveForm = (data: Omit<HarvestEntry, 'id'>) => {
 		if (editEntry) onUpdate(editEntry.id, data)
 		else onAdd(data)
@@ -382,13 +378,13 @@ export function HarvestView({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [prefill])
 
-	void [cropOpen, cropAnchorRef, refTitle, refImage, refBusy, refError, draftSaving, draftSuspicious, openEdit, submit, fetchReference]
+	void [cropOpen, cropAnchorRef, refTitle, refImage, refBusy, refError, draftSaving, draftSuspicious, startEdit, submit, fetchReference]
 	return (
 		<div className="oogst-wrap">
 			<div className="oogst-head">
 				<div>
 					<h1 className="oogst-title">Oogst</h1>
-					<p className="oogst-sub">Wat je uit de tuin haalt, en wat je daarmee bespaart.</p>
+					<p className="oogst-sub">Wat je uit de tuin haalt, en wat het waard is.</p>
 				</div>
 				<button className="oogst-add" onClick={openNew}>
 					+ Oogst toevoegen
@@ -398,26 +394,17 @@ export function HarvestView({
 			<div className="oogst-stats">
 				<div className="oogst-stat oogst-stat-hero">
 					<div className="oogst-stat-label">Geoogst</div>
-					<div className="oogst-stat-value">{totalKg.toFixed(1)} kg</div>
+					<div className="oogst-stat-value">{fmtKg(totalKg)}</div>
 				</div>
 				<div className="oogst-stat">
-					<div className="oogst-stat-label">{comparedCount > 0 ? 'Bespaard' : 'Zonder vergelijking'}</div>
-					<div className="oogst-stat-value">{comparedCount > 0 ? fmtEuro(totalSaving) : '—'}</div>
-				</div>
-				<div className="oogst-stat">
-					<div className="oogst-stat-label">Waarde in de winkel</div>
-					<div className="oogst-stat-value">{fmtEuro(totalRevenue)}</div>
+					<div className="oogst-stat-label">Waarde</div>
+					<div className="oogst-stat-value">{fmtEuro(totalValue)}</div>
 				</div>
 				<div className="oogst-stat">
 					<div className="oogst-stat-label">Aantal</div>
 					<div className="oogst-stat-value">{harvests.length}</div>
 				</div>
 			</div>
-
-			<label className="oogst-search-label">
-				<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', flex: 'none' }}><circle cx="11" cy="11" r="7"></circle><path d="M16 16l4 4"></path></svg>
-				<input className="oogst-search-input" type="text" placeholder="Zoek in oogst…" aria-label="Zoek in oogst" value={q} onChange={(e) => setQ(e.target.value)} />
-			</label>
 
 			<HarvestFormModal
 				mounted={sheet.mounted}
@@ -427,55 +414,77 @@ export function HarvestView({
 				plantedCropIds={plantedCropIds}
 				prefill={prefill}
 				onClose={closeForm}
+				onDelete={askDelete}
 				onSave={saveForm}
 			/>
 
 			{hasCharts && (
-				<div className="oogst-charts">
-					<div className="oogst-card oogst-chart">
-						<div className="oogst-chart-head">
-							<div className="oogst-chart-title">Oogst per maand</div>
-							<div className="oogst-chart-sub">Laatste 12 maanden</div>
-						</div>
-						<div className="oogst-bars">
+				<div className="hv-charts">
+					<section className="hv-panel">
+						<h2 className="hv-title">Oogst per maand</h2>
+						<div className="hv-months">
 							{months.map((m, i) => {
-								const barPct = maxKg > 0 ? (m.kg / maxKg) * 100 : 0
-								const isCurrent = i === months.length - 1
-								const hasData = m.kg > 0
-								const hot = isCurrent && hasData
+								const best = m.kg > 0 && m.kg === maxKg
+								const full = monthLabel(m.key)
 								return (
-									<div key={m.key} className="oogst-bar-col" title={hasData ? `${m.label}: ${m.kg.toFixed(1)} kg` : m.label}>
-										{hasData && <span className={`oogst-bar-val${hot ? ' oogst-bar-val-hot' : ''}`}>{m.kg.toFixed(1)} kg</span>}
-										<div className="oogst-bar-area">
-											<i className={`oogst-bar${hot ? ' oogst-bar-hot' : ''}`} style={{ height: hasData ? `${Math.max(barPct, 4)}%` : 0 }} />
+									<div
+										key={m.key}
+										className={`hv-month${i === months.length - 1 ? ' is-now' : ''}`}
+										tabIndex={m.kg > 0 ? 0 : undefined}
+										role="img"
+										aria-label={`${full}: ${fmtKg(m.kg)}`}>
+										<div className="hv-month-plot">
+											{m.kg > 0 && (
+												<div className="hv-month-bar" style={{ height: `${Math.max((m.kg / maxKg) * 100, 2)}%` }}>
+													{best && <span className="hv-month-val">{fmtKg(m.kg)}</span>}
+												</div>
+											)}
 										</div>
-										<span className={hot ? 'mh-active' : undefined}>{m.label.toUpperCase()}</span>
+										<span className="hv-month-name">{m.label.replace('.', '')}</span>
+										{m.kg > 0 && (
+											<span className={`hv-tip${i < 2 ? ' is-left' : i > 9 ? ' is-right' : ''}`} aria-hidden="true">
+												<strong>{fmtKg(m.kg)}</strong>
+												{full}
+												{m.money > 0 && ` · ${fmtEuro(m.money)}`}
+											</span>
+										)}
 									</div>
 								)
 							})}
 						</div>
-					</div>
+					</section>
 
-					<div className="oogst-card oogst-chart">
-						<div className="oogst-chart-head">
-							<div className="oogst-chart-title">Per gewas</div>
-							<div className="oogst-chart-sub">Alle oogst</div>
-						</div>
-						<div className="oogst-crop-list">
-							{perCrop.map((c) => (
-								<div key={c.key} className="oogst-crop-row">
-									<span className="oogst-crop-dot" style={{ background: c.color }} />
-									<span className="oogst-crop-name">{c.name}</span>
-									<div className="oogst-crop-track">
-										<div className="oogst-crop-fill" style={{ width: `${(c.kg / maxCropKg) * 100}%`, background: c.color }} />
+					<section className="hv-panel">
+						<h2 className="hv-title">Per gewas</h2>
+						<ul className="hv-crops">
+							{shownCrops.map((c) => (
+								<li key={c.key} className="hv-crop" title={`${c.n} keer geoogst${c.money > 0 ? ` · ${fmtEuro(c.money)}` : ''}`}>
+									<CropGlyph iconKey={c.icon} cropName={c.name} />
+									<div className="hv-crop-body">
+										<div className="hv-crop-line">
+											<span className="hv-crop-name">{c.name}</span>
+											<span className="hv-crop-kg">{fmtKg(c.kg)}</span>
+										</div>
+										<div className="hv-crop-track">
+											<div className="hv-crop-fill" style={{ width: `${(c.kg / maxCropKg) * 100}%` }} />
+										</div>
 									</div>
-									<span className="oogst-crop-kg">{c.kg.toFixed(1)} kg</span>
-								</div>
+								</li>
 							))}
-						</div>
-					</div>
+						</ul>
+						{perCrop.length > TOP_CROPS && (
+							<button type="button" className="hv-more" onClick={() => setAllCrops((v) => !v)} aria-expanded={allCrops}>
+								{allCrops ? 'Toon minder' : `Toon alle ${perCrop.length} gewassen`}
+							</button>
+						)}
+					</section>
 				</div>
 			)}
+
+			<label className="oogst-search-label">
+				<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', flex: 'none' }}><circle cx="11" cy="11" r="7"></circle><path d="M16 16l4 4"></path></svg>
+				<input className="oogst-search-input" type="text" placeholder="Zoek in oogst…" aria-label="Zoek in oogst" value={q} onChange={(e) => setQ(e.target.value)} />
+			</label>
 
 			{groups.length === 0 ? (
 				<div className="oogst-card oogst-empty">
@@ -487,60 +496,64 @@ export function HarvestView({
 					</p>
 				</div>
 			) : (
-				<div className="oogst-card oogst-list">
-					{groups.map((group, gi) => (
-						<div key={group.key} style={{ animationDelay: `${Math.min(gi, 11) * 35}ms` }}>
-							<div className="oogst-month-head">
-								<div className="oogst-month-title">{monthLabel(group.key)}</div>
-								<div className="oogst-month-sum">{group.kg.toFixed(1)} kg <strong>{fmtEuro(group.money)}</strong></div>
-							</div>
-							<div className="oogst-month-items">
+				<div className="hv-panel hv-table-panel">
+					<table className="hv-table" ref={tableRef}>
+						<thead>
+							<tr>
+								<th scope="col">Gewas</th>
+								<th scope="col" className="hv-col-date">Datum</th>
+								<th scope="col" className="hv-num hv-col-price">Prijs per kg</th>
+								<th scope="col" className="hv-num">Hoeveelheid</th>
+								<th scope="col" className="hv-num">Waarde</th>
+							</tr>
+						</thead>
+						{groups.map((group) => (
+							<tbody key={group.key}>
+								<tr className="hv-group" data-flip={group.key}>
+									<th scope="rowgroup">{monthLabel(group.key)}</th>
+									<td className="hv-col-date" />
+									<td className="hv-col-price" />
+									<td className="hv-num">{fmtKg(group.kg)}</td>
+									<td className="hv-num">{group.money > 0 ? fmtEuro(group.money) : ''}</td>
+								</tr>
 								{group.items.map((h) => {
-									const saving = savingOf(h)
 									const name = cropNameOf(h)
+									const day = new Date(h.date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })
 									return (
-										<div key={h.id} className="oogst-row">
-											<div className="oogst-row-icon">
-												<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z"></path></svg>
-											</div>
-											<div className="oogst-row-main">
-												<div className="oogst-row-title">
-													<b>{name}</b>
-													{h.isOrganic && <span className="oogst-bio">BIO</span>}
+										<tr
+											key={h.id}
+											data-flip={h.id}
+											className="hv-row"
+											onClick={(e) => {
+												if (!(e.target as HTMLElement).closest('a, button')) openEdit(h)
+											}}>
+											<td>
+												<div className="hv-name">
+													<CropGlyph iconKey={cropIconOf(name)} cropName={name} />
+													<div className="hv-name-text">
+														<button type="button" className="hv-name-btn" onClick={() => openEdit(h)} aria-label={`Oogst van ${name} bewerken`}>
+															{name}
+														</button>
+														{h.isOrganic && <span className="hv-bio">Bio</span>}
+														<span className="hv-name-date">{day}</span>
+														{h.productUrl && (
+															<a href={h.productUrl} target="_blank" rel="noopener noreferrer" className="hv-link">
+																Vergeleken product
+															</a>
+														)}
+													</div>
 												</div>
-												<div className="oogst-chips">
-													<span className="oogst-chip oogst-chip-ink"><i className="fa-solid fa-scale-balanced" />{h.quantity} kg</span>
-													<span className="oogst-chip">
-														<i className="fa-solid fa-calendar" />{new Date(h.date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' })}
-													</span>
-													{h.pricePerKg > 0 && (
-														<span className="oogst-chip"><i className="fa-solid fa-tag" />{fmtEuro(h.pricePerKg)}/kg</span>
-													)}
-													{saving !== null && (
-														<span className="oogst-chip oogst-chip-save"><i className="fa-solid fa-piggy-bank" />bespaard {fmtEuro(saving)}</span>
-													)}
-												</div>
-												{h.productUrl && (
-													<a href={h.productUrl} target='_blank' rel='noopener noreferrer' className="oogst-row-link">Bekijk product</a>
-												)}
-											</div>
-											{h.pricePerKg > 0 && (
-												<div className="oogst-row-total">{fmtEuro(h.quantity * h.pricePerKg)}</div>
-											)}
-										<div className="pd-card-actions">
-											<button onClick={() => startEdit(h)} title="Bewerken" aria-label="Bewerken">
-												<i className="fa-solid fa-pen" />
-											</button>
-											<button className="btn-danger" onClick={() => setPendingDelete(h)} title="Verwijderen" aria-label="Verwijderen">
-												<i className="fa-solid fa-trash" />
-											</button>
-										</div>
-										</div>
+											</td>
+											<td className="hv-col-date">{day}</td>
+											<td className="hv-num hv-col-price">{h.pricePerKg > 0 ? fmtEuro(h.pricePerKg) : '–'}</td>
+											<td className="hv-num hv-strong">{fmtKg(h.quantity)}</td>
+											<td className="hv-num hv-strong">{h.pricePerKg > 0 ? fmtEuro(h.quantity * h.pricePerKg) : '–'}</td>
+										</tr>
 									)
 								})}
-							</div>
-						</div>
-					))}
+							</tbody>
+						))}
+					</table>
 				</div>
 			)}
 			<ConfirmModal

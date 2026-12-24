@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Garden, User } from "./types";
 import type { Theme } from "./useTheme";
-import { SidebarThemeRow, ThemeToggle } from "./ThemeToggle";
+import { SidebarThemeRow } from "./ThemeToggle";
 import { ConfirmModal } from "./ConfirmModal";
 import { UserMenu } from "./UserMenu";
 import { LogoMark } from "./Logo";
@@ -10,6 +10,7 @@ import { LegalFooter } from "./LegalPage";
 import { ShareModal } from "./ShareModal";
 import { useCollapseForm } from "./useCollapseForm";
 import { api, inviteUrl } from "./api";
+import { PX_PER_M } from "./storage";
 
 interface Props {
   gardens: Garden[];
@@ -25,6 +26,8 @@ interface Props {
   onLogout: () => void;
   onOpenProfile: () => void;
   loading?: boolean;
+  /** infaden bij terugkeer vanuit een tuin of profiel */
+  animateIn?: boolean;
 }
 
 const CARD_ICONS = [
@@ -63,6 +66,7 @@ export function GardenList({
   onLogout,
   onOpenProfile,
   loading = false,
+  animateIn = false,
 }: Props) {
   const [name, setName] = useState("");
   const [query] = useState("");
@@ -210,8 +214,7 @@ export function GardenList({
         actions={
           <>
             <div className="gl-account">
-              <UserMenu username={user.username} onLogout={onLogout} onOpenProfile={onOpenProfile} />
-              <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+              <UserMenu username={user.username} theme={theme} onToggleTheme={onToggleTheme} onLogout={onLogout} onOpenProfile={onOpenProfile} />
             </div>
             <button
               ref={navToggleRef}
@@ -260,7 +263,7 @@ export function GardenList({
         </nav>
       </aside>
       <div className="gl-wrap" aria-busy={loading || undefined}>
-        <div className="gl-content">
+        <div className={`gl-content${animateIn ? " is-entering" : ""}`}>
         <section className="gl-hero">
           <div className="gl-hero-text">
             <h2>
@@ -289,24 +292,7 @@ export function GardenList({
         </section>
 
         {loading && gardens.length === 0 && (
-          <section aria-label="Tuinen laden">
-            <div className="gl-section">
-              <h2>Mijn tuinen</h2>
-              <span className="gl-count">laden…</span>
-            </div>
-            <div className="gl-grid" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <div className="gl-card gl-card-skeleton" key={i}>
-                  <div className="gl-card-top">
-                    <span className="gl-skeleton gl-skeleton-blob" />
-                  </div>
-                  <span className="gl-skeleton gl-skeleton-title" />
-                  <span className="gl-skeleton gl-skeleton-meta" />
-                  <span className="gl-skeleton gl-skeleton-foot" />
-                </div>
-              ))}
-            </div>
-          </section>
+          <p className="gl-loading" role="status">Tuinen laden…</p>
         )}
 
         {!loading && gardens.length === 0 && (
@@ -437,6 +423,48 @@ export function GardenList({
   );
 }
 
+const MAP_LAYER = { veld: 0, path: 1, bed: 2, object: 3 };
+
+/** Mini-plattegrond van de echte tuinindeling. */
+function GardenPreview({ garden }: { garden: Garden }) {
+  const shapes = garden.elements.filter((e) => e.object !== "gaas" && e.widthM > 0 && e.heightM > 0);
+  if (shapes.length === 0) {
+    return (
+      <span className="gl-map-empty" aria-hidden="true">
+        <i className={`fa-solid ${cardIcon(garden.id)}`} />
+      </span>
+    );
+  }
+  const boxes = shapes.map((e) => ({
+    e,
+    x: e.x,
+    y: e.y,
+    w: e.widthM * PX_PER_M,
+    h: e.heightM * PX_PER_M,
+  }));
+  const minX = Math.min(...boxes.map((b) => b.x));
+  const minY = Math.min(...boxes.map((b) => b.y));
+  const w = Math.max(...boxes.map((b) => b.x + b.w)) - minX;
+  const h = Math.max(...boxes.map((b) => b.y + b.h)) - minY;
+  // Velden onderop, anders bedekken ze de bedden die erin liggen.
+  boxes.sort((a, b) => MAP_LAYER[a.e.type] - MAP_LAYER[b.e.type]);
+  return (
+    <svg className="gl-map" viewBox={`${minX} ${minY} ${w} ${h}`} aria-hidden="true">
+      {boxes.map(({ e, x, y, w: bw, h: bh }) => (
+        <rect
+          key={e.id}
+          className={`gl-map-${e.type}${e.crops.length > 0 ? " planted" : ""}`}
+          x={x}
+          y={y}
+          width={bw}
+          height={bh}
+          rx={e.shape === "circle" ? bw / 2 : Math.min(bw, bh) * 0.12}
+        />
+      ))}
+    </svg>
+  );
+}
+
 function GardenCard({
   garden: g,
   owner,
@@ -473,23 +501,23 @@ function GardenCard({
       role="button"
       aria-label={`Open tuin ${g.name}`}
     >
-      <div className="gl-card-top">
-        <span className="gl-card-blob" aria-hidden="true">
-          <i className={`fa-solid ${cardIcon(g.id)}`} />
-        </span>
+      <div className="gl-card-map">
+        <GardenPreview garden={g} />
         {!owner && (
           <span className="gl-pill">
             <i className="fa-solid fa-user-group" aria-hidden="true" /> Van {ownerName}
           </span>
         )}
         {owner && sharedCount > 0 && (
-          <span className="gl-pill">
+          <span className="gl-pill" title={`Gedeeld met ${sharedCount}`}>
             <i className="fa-solid fa-user-group" aria-hidden="true" /> {sharedCount}
           </span>
         )}
       </div>
-      <div className="gl-card-title">{g.name}</div>
-      <div className="gl-card-meta">{base}</div>
+      <div className="gl-card-body">
+        <div className="gl-card-title">{g.name}</div>
+        <div className="gl-card-meta">{base}</div>
+      </div>
       <div className="gl-card-foot">
         <span className="gl-card-open">
           Open <i className="fa-solid fa-arrow-right" aria-hidden="true" />

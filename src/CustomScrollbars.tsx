@@ -54,7 +54,7 @@ export function CustomScrollbars() {
   );
   const [bars, setBars] = useState<Bar[]>([]);
   const candidates = useRef<HTMLElement[]>([]);
-  const lastKey = useRef("");
+  const lastKey = useRef<string | null>(null);
   const byId = useRef(new Map<number, HTMLElement>());
   const hosts = useRef(new Map<number, HTMLElement>());
   const anchors = useRef(new WeakMap<HTMLElement, HTMLElement>());
@@ -209,7 +209,9 @@ export function CustomScrollbars() {
   }, []);
 
   useEffect(() => {
-    lastKey.current = "";
+    // null, niet "": anders lijkt "geen balken" ongewijzigd en blijft een oude
+    // scrollbar staan na het wisselen tussen smal en breed.
+    lastKey.current = null;
     rescan();
 
     window.addEventListener("scroll", scheduleUpdate, true);

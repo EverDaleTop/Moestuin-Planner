@@ -12,7 +12,7 @@ import { AuthToast } from "./AuthToast";
 interface Props {
   theme: Theme;
   onToggleTheme: () => void;
-  onAuthed: (user: User, token: string) => void;
+  onAuthed: (user: User, token: string) => Promise<void>;
 }
 
 const GOOGLE_SCRIPT_ID = "google-identity-services";
@@ -162,7 +162,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
             setGoogleBusy(true);
             try {
               const res = await api.loginWithGoogle(response.credential);
-              onAuthed(res.user, res.token);
+              await onAuthed(res.user, res.token);
             } catch (err: any) {
               setError(err.message ?? "Inloggen met Google mislukt.");
             } finally {
@@ -199,7 +199,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
         mode === "login"
           ? await api.login(username, password, rememberMe)
           : await api.register(username, password);
-      onAuthed(res.user, res.token);
+      await onAuthed(res.user, res.token);
     } catch (err: any) {
       setError(err.message ?? "Er ging iets mis.");
     } finally {

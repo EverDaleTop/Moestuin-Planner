@@ -896,6 +896,9 @@ export function GpuCanvas({
   const wasEmptyClickRef = useRef(false);
   /** veld-naamkaartjes van het laatste frame (scherm-px): een klik erop
    *  selecteert het hele veld, net als een klik op het kader zelf. */
+  /** dekking per naamkaartje, zodat kaartjes in- en uitfaden bij het zoomen */
+  const chipAlphaRef = useRef(new Map<string, number>());
+  const chipFrameRef = useRef(0);
   const veldChipsRef = useRef<{ id: string; x: number; y: number; w: number; h: number }[]>([]);
 
   const screenToLocal = (e: { clientX: number; clientY: number }): Pt => {
@@ -2482,8 +2485,11 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
       if (w === 0 || h === 0) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       dprRef.current = dpr;
-      ov.width = Math.max(1, Math.round(w * dpr));
-      ov.height = Math.max(1, Math.round(h * dpr));
+      const bw = Math.max(1, Math.round(w * dpr));
+      const bh = Math.max(1, Math.round(h * dpr));
+      // Een maat toekennen wist het canvas, ook als die gelijk blijft.
+      if (ov.width !== bw) ov.width = bw;
+      if (ov.height !== bh) ov.height = bh;
       renderer.resize(w, h);
     };
 
@@ -2500,6 +2506,10 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           pendingFocusRef.current = null;
         }
       }
+      // De observer loopt ná requestAnimationFrame maar vóór het schilderen.
+      // De nieuwe maat heeft beide canvassen gewist, dus hier meteen opnieuw
+      // tekenen; anders flikkert er bij elke resize-stap een leeg frame.
+      draw();
     });
     ro.observe(host_);
     // Eerste maat direct van de host (niet van het canvas: diens CSS-maat is
@@ -2515,6 +2525,11 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
       const c = camRef.current;
       const { w, h } = hostSize.current;
       if (w === 0 || h === 0) return;
+
+      // DPR kan lopend veranderen (zoom, ander scherm): buffers bijwerken vóór
+      // er iets getekend wordt, want een nieuwe maat wist beide canvassen.
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      if (dpr !== dprRef.current) applySize();
 
       // eerste frame met echte maat: de host mag nu zichtbaar infaden
       // (daarvoor was hij transparant, zodat er nooit een leeg canvas popt)
@@ -2533,10 +2548,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
       renderer.setBackground(p.theme === "dark" ? "#0F1A14" : "#EEF2E6");
       renderer.render(items, c);
 
-      // DPR kan lopend veranderen (zoom, ander scherm): buffers bijwerken.
       // Tekenen in CSS-pixels; de transform schaalt naar device-pixels.
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
-      if (dpr !== dprRef.current) applySize();
       ctx.setTransform(dprRef.current, 0, 0, dprRef.current, 0, 0);
       // Overlay elke frame wissen! Zonder dit blijft elke tekening staan en
       // krijg je sporen/kopieën van gaas, voorwerpen en gewassen tijdens het
@@ -2837,7 +2849,41 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
 
       // labels
       veldChipsRef.current = [];
-      for (const el of p.elements) {
+      // Kaartjes mogen elkaar niet raken. Wie eerst komt krijgt de plek: wat
+      // geselecteerd is, dan velden, bedden (groot voor klein) en voorwerpen.
+      const placed: { x: number; y: number; w: number; h: number }[] = [];
+      const claim = (x: number, y: number, cw: number, ch: number, force: boolean) => {
+        const free = !placed.some(
+          (b) => x < b.x + b.w + 3 && x + cw + 3 > b.x && y < b.y + b.h + 3 && y + ch + 3 > b.y
+        );
+        if (!free && !force) return false;
+        placed.push({ x, y, w: cw, h: ch });
+        return true;
+      };
+      const chipNow = performance.now();
+      const chipDt = Math.min(64, Math.max(0, chipNow - chipFrameRef.current));
+      chipFrameRef.current = chipNow;
+      const chipAlpha = (id: string, show: boolean) => {
+        const prev = chipAlphaRef.current.get(id) ?? (show ? 1 : 0);
+        const next = show ? Math.min(1, prev + chipDt / 140) : Math.max(0, prev - chipDt / 110);
+        chipAlphaRef.current.set(id, next);
+        return next;
+      };
+      // Het groene maatlabel onder de selectie telt ook mee als bezette plek.
+      const selBox = p.selectedIds.length > 0 ? unionOfSelected() : null;
+      if (selBox) {
+        const s0 = worldToScreen({ x: selBox.x, y: selBox.y }, c);
+        const s1 = worldToScreen({ x: selBox.x + selBox.w, y: selBox.y + selBox.h }, c);
+        ctx.font = `600 ${fsPx(Math.max(10, Math.min(13, 11 * c.zoom)))}px ${chipFont}`;
+        const sw = ctx.measureText(`${fmtM(selBox.w / PX_PER_M)} × ${fmtM(selBox.h / PX_PER_M)}`).width + 16;
+        claim((s0.x + s1.x) / 2 - sw / 2, s1.y + 8, sw, 20, true);
+      }
+      const labelRank = (e: GardenElement) =>
+        p.selectedIds.includes(e.id) ? 0 : e.type === "veld" ? 1 : e.type === "bed" ? 2 : 3;
+      const labelOrder = p.elements
+        .slice()
+        .sort((a, b) => labelRank(a) - labelRank(b) || b.widthM * b.heightM - a.widthM * a.heightM);
+      for (const el of labelOrder) {
         // Gaas krijgt zijn kaartje niet op de bbox-hoek (daar verdwijnt hij
         // onder de lijn), maar zwevend naast het midden van de lijn — altijd
         // met de lengte erbij, ook bij een horizontale lijn.
@@ -2848,7 +2894,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           const sB = worldToScreen(b, c);
           const n = segNormal(sA.x, sA.y, sB.x, sB.y);
           const fsG = fsPx(Math.max(9, Math.min(13, 12 * c.zoom)));
-          const sizeTxtG = `${fmtM(gaasLengthM(el))} m`;
+          const sizeTxtG = `${fmtM(gaasLengthM(el))}`;
           ctx.textBaseline = "top";
           ctx.font = `700 ${fsG}px ${chipFont}`;
           const nameG = fitCanvasText(ctx, el.label || "Gaas", Math.min(160, Math.max(50, w - 60)));
@@ -2875,6 +2921,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           if (fadeG <= 0.01) continue;
           const xG = Math.max(2, Math.min(w - chipWG - 2, cxG - chipWG / 2));
           const yG = Math.max(2, Math.min(h - chipHG - 2, cyG - chipHG / 2));
+          claim(xG, yG, chipWG, chipHG, true);
           ctx.globalAlpha = fadeG;
           ctx.fillStyle = chipBg;
           ctx.strokeStyle = chipBorder;
@@ -2917,10 +2964,13 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           if (yV < 2) yV = p1.y + 6;
           if (yV + chipHV > h - 2) yV = p0.y + 4;
           const xV = Math.max(2, Math.min(w - chipWV - 2, p0.x));
+          const showV = claim(xV, yV, chipWV, chipHV, p.selectedIds.includes(el.id));
+          const alphaV = fadeV * chipAlpha(el.id, showV);
+          if (alphaV <= 0.01) continue;
           ctx.fillStyle = chipBg;
-          ctx.globalAlpha = fadeV;
+          ctx.globalAlpha = alphaV;
           // onthouden voor de klik: een tik op dit kaartje selecteert het hele veld
-          veldChipsRef.current.push({ id: el.id, x: xV, y: yV, w: chipWV, h: chipHV });
+          if (showV) veldChipsRef.current.push({ id: el.id, x: xV, y: yV, w: chipWV, h: chipHV });
           ctx.strokeStyle = chipBorder;
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -2944,7 +2994,8 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
         const p1 = worldToScreen({ x: r.x + r.w, y: r.y + r.h }, c);
         const bw = p1.x - p0.x;
         const bh = p1.y - p0.y;
-        if (bw < 46 || bh < 22) continue;
+        const isSelEl = p.selectedIds.includes(el.id);
+        if (bw < 30 || bh < 16) continue;
         const fadeEl = edgeFade(p0.x, p0.y, p1.x, p1.y, w, h);
         if (fadeEl <= 0.01) continue;
         const fs = fsPx(Math.max(9, Math.min(13, 12 * c.zoom)));
@@ -2952,26 +3003,36 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           el.shape === "circle"
             ? `⌀ ${fmtM(el.widthM)}`
             : el.object === "gaas" && el.gaas
-              ? `${fmtM(gaasLengthM(el))} m`
+              ? `${fmtM(gaasLengthM(el))}`
               : `${fmtM(el.widthM)} × ${fmtM(el.heightM)}`;
         ctx.textBaseline = "top";
         const padX = 9;
         const padY = 5;
-        const maxLabelW = Math.max(40, Math.min(170, w - padX * 2 - 8));
+        // Het kaartje blijft binnen het bed; alleen bij selectie mag het erbuiten.
+        const roomW = isSelEl ? w : bw - 6;
+        const maxLabelW = Math.max(1, Math.min(170, roomW - padX * 2, w - padX * 2 - 8));
         ctx.font = `700 ${fs}px ${chipFont}`;
-        const labelText = fitCanvasText(ctx, el.label || "Element", maxLabelW);
+        const fullName = el.label || "Element";
+        const labelText = fitCanvasText(ctx, fullName, maxLabelW);
         const nameW = ctx.measureText(labelText).width;
         const smallFs = fsPx(Math.max(8, Math.min(10, 9 * c.zoom)));
         ctx.font = `600 ${smallFs}px ${chipFont}`;
         const sizeTxtFit = fitCanvasText(ctx, sizeTxt, maxLabelW);
         const sizeW = ctx.measureText(sizeTxtFit).width;
-        const hasSizeLine = bh >= 44;
-        const chipW = Math.max(nameW, sizeW) + padX * 2;
+        // Maten alleen bij het geselecteerde element of als er ruim plek is.
+        const hasSizeLine = isSelEl ? bh >= 44 : bw >= 150 && bh >= 90 && c.zoom >= 0.9;
+        const chipW = (hasSizeLine ? Math.max(nameW, sizeW) : nameW) + padX * 2;
         const chipH = hasSizeLine ? fs + smallFs + padY * 2 + 1 : fs + padY * 2;
         const chipX = Math.max(2, Math.min(w - chipW - 2, p0.x + 3));
         const chipY = p0.y + 3;
+        // Een afgekapte naam is pas nuttig met een paar letters.
+        const readable = labelText === fullName || labelText.length >= 5;
+        const fits = isSelEl || (readable && chipH <= bh - 4);
+        const showEl = fits && claim(chipX, chipY, chipW, chipH, isSelEl);
+        const alphaEl = fadeEl * chipAlpha(el.id, showEl);
+        if (alphaEl <= 0.01) continue;
         ctx.fillStyle = chipBg;
-        ctx.globalAlpha = fadeEl;
+        ctx.globalAlpha = alphaEl;
         ctx.strokeStyle = chipBorder;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -2986,7 +3047,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           ctx.font = `600 ${smallFs}px ${chipFont}`;
           ctx.fillText(sizeTxtFit, chipX + padX, chipY + padY + fs + (smallFs - 8) / 2 + 1);
         }
-        veldChipsRef.current.push({ id: el.id, x: chipX, y: chipY, w: chipW, h: chipH });
+        if (showEl) veldChipsRef.current.push({ id: el.id, x: chipX, y: chipY, w: chipW, h: chipH });
         ctx.globalAlpha = 1;
       }
 
@@ -3008,7 +3069,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           // Aan de andere kant van de lijn dan het naamskaartje, zodat ze
           // elkaar nooit overlappen en de lijn vrij blijft.
           const n = segNormal(sA.x, sA.y, sB.x, sB.y);
-          const txt = `${fmtM(gaasLengthM(singleGaas))} m`;
+          const txt = `${fmtM(gaasLengthM(singleGaas))}`;
           const fs = fsPx(Math.max(10, Math.min(13, 11 * c.zoom)));
           ctx.font = `600 ${fs}px ${chipFont}`;
           ctx.textBaseline = "top";
@@ -3464,7 +3525,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
               ? (() => {
                   const el = p.elements.find((e) => e.id === p.selectedIds[0]);
                   return el && el.object === "gaas" && el.gaas
-                    ? `${fmtM(gaasLengthM(el))} m`
+                    ? `${fmtM(gaasLengthM(el))}`
                     : `${fmtM(r.w / PX_PER_M)} × ${fmtM(r.h / PX_PER_M)}`;
                 })()
               : `${fmtM(r.w / PX_PER_M)} × ${fmtM(r.h / PX_PER_M)}`;

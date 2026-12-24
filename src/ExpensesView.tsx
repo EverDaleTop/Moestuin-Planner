@@ -1,3 +1,4 @@
+import { fmtEuro } from './money'
 import { useMemo, useState } from 'react'
 import type { Expense, Income } from './types'
 import { useCollapseForm } from './useCollapseForm'
@@ -11,6 +12,7 @@ import {
 import { CategoryDropdown } from './CategoryDropdown'
 import { ExpenseFormModal, type ExpenseFormData } from './ExpenseFormModal'
 import { ConfirmModal } from './ConfirmModal'
+import { useFlip } from './useFlip'
 
 type Mode = 'uit' | 'in'
 
@@ -40,10 +42,6 @@ interface Props {
 
 function todayStr(): string {
 	return new Date().toISOString().slice(0, 10)
-}
-
-function fmtEuro(v: number): string {
-	return `€${v.toFixed(2).replace('.', ',')}`
 }
 
 /** "+€12,50" voor inkomsten, "-€12,50" bij negatief, anders "€12,50" */
@@ -148,7 +146,6 @@ export function ExpensesView({
 		expenses
 			.filter((e) => monthKey(e.date) === currentMonthKey())
 			.reduce((s, e) => s + e.amount, 0)
-	const totalActive = activeList.reduce((s, e) => s + e.amount, 0)
 
 	const switchMode = (m: Mode) => {
 		setMode(m)
@@ -224,10 +221,21 @@ export function ExpensesView({
 		setEditEntry(e)
 		sheet.openForm()
 	}
+	// editEntry blijft staan: anders verspringt het venster tijdens het sluiten.
 	const closeForm = () => {
-		setEditEntry(null)
 		sheet.closeForm()
 	}
+	/** Verwijderen zit in het bewerkvenster: eerst dat sluiten, dan bevestigen. */
+	const askDelete = () => {
+		if (!editEntry) return
+		setPendingDelete(editEntry)
+		closeForm()
+	}
+	const hasIncome = incomes.length > 0
+	const maxCategory = Math.max(...categories.map((c) => c.total), 1)
+	const tableRef = useFlip<HTMLTableElement>(
+		groups.map((g) => `${g.key}:${g.items.map((e) => e.id).join()}`).join('|'),
+	)
 	const saveForm = (data: ExpenseFormData) => {
 		if (editEntry) {
 			if (isUit) onUpdate(editEntry.id, data)
@@ -244,8 +252,8 @@ export function ExpensesView({
 		else onRemoveIncome(id)
 	}
 
-	const emptyText = q.trim() || catFilter
-		? `Geen ${isUit ? 'uitgaven' : 'inkomsten'} gevonden met die zoekterm of categorie.`
+	const emptyText = q.trim() || catFilter || memberFilter
+		? `Geen ${isUit ? 'uitgaven' : 'inkomsten'} gevonden met deze zoekterm of filters.`
 		: isUit
 			? 'Nog geen uitgaven geregistreerd. Klik op "Uitgave toevoegen" om te beginnen.'
 			: 'Nog geen inkomsten geregistreerd. Verkoop je oogst en leg het hier vast.'
@@ -255,19 +263,19 @@ export function ExpensesView({
 			<div className='oogst-head'>
 				<div>
 					<h1 className='oogst-title'>Uitgaven</h1>
-					<p className='oogst-sub'>Wat de tuin kost én wat hij opbrengt, per maand gegroepeerd.</p>
+					<p className='oogst-sub'>Wat de tuin kost en wat hij opbrengt.</p>
 				</div>
 				<div className='exp-head-actions'>
 					<div className='exp-mode' role='group' aria-label='Uitgaven of inkomsten'>
 						<button
 							onClick={() => switchMode('uit')}
 							aria-pressed={isUit}>
-							<i className='fa-solid fa-receipt' /> Uitgaven
+							Uitgaven
 						</button>
 						<button
 							onClick={() => switchMode('in')}
 							aria-pressed={!isUit}>
-							<i className='fa-solid fa-sack-dollar' /> Inkomsten
+							Inkomsten
 						</button>
 					</div>
 					<button className='oogst-add' onClick={openNew}>
@@ -303,8 +311,104 @@ export function ExpensesView({
 				members={members}
 				currentUserId={currentUserId}
 				onClose={closeForm}
+				onDelete={askDelete}
 				onSave={saveForm}
 			/>
+
+			{hasCharts && (
+				<div className='hv-charts'>
+					<section className='hv-panel'>
+						<div className='exp-panel-head'>
+							<h2 className='hv-title'>Per maand</h2>
+							{hasIncome && (
+								<div className='exp-key'>
+									<span><i className='is-out' aria-hidden='true' /> Uitgaven</span>
+									<span><i className='is-in' aria-hidden='true' /> Inkomsten</span>
+								</div>
+							)}
+						</div>
+						<div className='hv-months'>
+							{months.map((m, i) => {
+								const full = monthLabel(m.key)
+								const top = Math.max(m.out, m.inc)
+								const any = top > 0
+								const best = any && top === maxMonth
+								const bars = hasIncome
+									? [{ k: 'out', v: m.out }, { k: 'in', v: m.inc }]
+									: [{ k: 'out', v: m.out }]
+								return (
+									<div
+										key={m.key}
+										className={`hv-month${i === months.length - 1 ? ' is-now' : ''}`}
+										tabIndex={any ? 0 : undefined}
+										role='img'
+										aria-label={`${full}: ${fmtEuro(m.out)} uitgaven, ${fmtEuro(m.inc)} inkomsten`}>
+										<div className='hv-month-plot exp-plot'>
+											{bars.map((b) =>
+												b.v > 0 ? (
+													<div
+														key={b.k}
+														className={`hv-month-bar is-${b.k}`}
+														style={{ height: `${Math.max((b.v / maxMonth) * 100, 2)}%` }}>
+														{best && b.v === maxMonth && <span className='hv-month-val'>{fmtEuro(b.v)}</span>}
+													</div>
+												) : null,
+											)}
+										</div>
+										<span className='hv-month-name'>{m.label.replace('.', '')}</span>
+										{any && (
+											<span className={`hv-tip${i < 2 ? ' is-left' : i > 9 ? ' is-right' : ''}`} aria-hidden='true'>
+												<strong>{fmtEuro(m.out)} uitgegeven</strong>
+												{hasIncome && <strong>{fmtEuro(m.inc)} ontvangen</strong>}
+												{full}
+											</span>
+										)}
+									</div>
+								)
+							})}
+						</div>
+					</section>
+
+					<section className='hv-panel'>
+						<h2 className='hv-title'>Per categorie</h2>
+						{categories.length === 0 ? (
+							<p className='exp-none'>Nog geen {isUit ? 'uitgaven' : 'inkomsten'}.</p>
+						) : (
+							<ul className='hv-crops'>
+								{categories.map((c) => (
+									<li key={c.key} className='hv-crop'>
+										<div className='hv-crop-body'>
+											<div className='hv-crop-line'>
+												<span className='hv-crop-name'>{c.label}</span>
+												<span className='hv-crop-kg'>{fmtEuro(c.total)}</span>
+											</div>
+											<div className='hv-crop-track'>
+												<div
+													className={`hv-crop-fill is-${isUit ? 'out' : 'in'}`}
+													style={{ width: `${(c.total / maxCategory) * 100}%` }}
+												/>
+											</div>
+										</div>
+									</li>
+								))}
+							</ul>
+						)}
+						{perMember.length > 0 && members.length > 1 && (
+							<>
+								<h3 className='exp-subtitle'>Per persoon</h3>
+								<ul className='exp-people'>
+									{perMember.map((m) => (
+										<li key={m.key}>
+											<span>{m.key === currentUserId ? 'Jij' : m.name}</span>
+											<strong>{fmtEuro(m.total)}</strong>
+										</li>
+									))}
+								</ul>
+							</>
+						)}
+					</section>
+				</div>
+			)}
 
 			<div className='bood-toolbar'>
 				<label className='oogst-search-label'>
@@ -341,175 +445,69 @@ export function ExpensesView({
 				</div>
 			</div>
 
-			{hasCharts && (
-				<div className='oogst-charts'>
-					<div className='oogst-card oogst-chart'>
-						<div className='oogst-chart-head'>
-							<div className='oogst-chart-title'>Per maand</div>
-							<div className='oogst-chart-sub'>laatste 12 maanden</div>
-						</div>
-						<div className='exp-legend exp-legend-inline'>
-							<span className='exp-legend-row'>
-								<span className='exp-dot exp-dot-out' /> Uit
-							</span>
-							<span className='exp-legend-row'>
-								<span className='exp-dot exp-dot-in' /> In
-							</span>
-						</div>
-						<div className='exp-bars' role='img' aria-label='Uitgaven en inkomsten per maand'>
-							{months.map((m, i) => (
-								<div key={m.key} className='exp-bar-col'>
-									<span className='exp-bar-value'>
-										{m.out + m.inc > 0 ? fmtSigned(m.inc - m.out, 'uit') : ''}
-									</span>
-									<div className='exp-bar-track exp-bar-track-duo'>
-										<div
-											className='exp-bar exp-bar-out'
-											style={{ height: `${(m.out / maxMonth) * 100}%` }}
-											title={`${monthLabel(m.key)} uit: ${fmtEuro(m.out)}`}
-										/>
-										<div
-											className='exp-bar exp-bar-in'
-											style={{ height: `${(m.inc / maxMonth) * 100}%` }}
-											title={`${monthLabel(m.key)} in: ${fmtEuro(m.inc)}`}
-										/>
-									</div>
-									<span className={i === months.length - 1 ? 'mh-active' : 'exp-bar-label'}>{m.label.toUpperCase()}</span>
-								</div>
-							))}
-						</div>
-					</div>
-
-					<div className='oogst-card oogst-chart'>
-						<div className='oogst-chart-head'>
-							<div className='oogst-chart-title'>Verdeling</div>
-							<div className='oogst-chart-sub'>{isUit ? 'alle uitgaven' : 'alle inkomsten'}</div>
-						</div>
-						<div className='exp-donut-wrap'>
-							<svg className='exp-donut' viewBox='0 0 42 42' role='img' aria-label='Verdeling per categorie'>
-								<circle className='exp-donut-bg' cx='21' cy='21' r='15.9' />
-								{categories.map((c, i) => {
-									const pct = totalActive > 0 ? c.total / totalActive : 0
-									const offset = categories
-										.slice(0, i)
-										.reduce((s, x) => s + (totalActive > 0 ? x.total / totalActive : 0), 0)
-									return (
-										<circle
-											key={c.key}
-											className={`exp-donut-seg exp-donut-${c.key}`}
-											cx='21'
-											cy='21'
-											r='15.9'
-											strokeDasharray={`${pct * 100} ${100 - pct * 100}`}
-											strokeDashoffset={-offset * 100}
-										/>
-									)
-								})}
-							</svg>
-							<div className='exp-donut-center'>
-								<strong>{fmtEuro(totalActive)}</strong>
-								<span>totaal</span>
-							</div>
-						</div>
-						<div className='exp-legend'>
-							{categories.map((c) => (
-								<div key={c.key} className='exp-legend-row'>
-									<span className={`exp-dot exp-dot-${c.key}`} />
-									<span className='exp-legend-label'>
-										<i className={`fa-solid ${c.icon}`} /> {c.label}
-									</span>
-									<span className='exp-legend-value'>
-										{totalActive > 0 ? Math.round((c.total / totalActive) * 100) : 0}% · {fmtEuro(c.total)}
-									</span>
-								</div>
-							))}
-						</div>
-
-						<div className='exp-person-head'>Per persoon</div>
-						<div className='exp-legend exp-person-list'>
-							{perMember.map((m) => (
-								<div key={m.key} className='exp-legend-row exp-person-row'>
-									<span className='shop-card-assignee-avatar' aria-hidden='true'>
-										{(m.name.trim()[0] ?? '?').toUpperCase()}
-									</span>
-									<span className='exp-person-name'>{m.name}</span>
-									<span className='exp-person-total'>{fmtSigned(m.total, mode)}</span>
-								</div>
-							))}
-						</div>
-					</div>
-				</div>
-			)}
-
 			{groups.length === 0 ? (
 				<div className='oogst-card oogst-empty'>
 					<i className={`fa-solid ${isUit ? 'fa-receipt' : 'fa-sack-dollar'}`} />
 					<p>{emptyText}</p>
 				</div>
 			) : (
-				<div className='oogst-card oogst-list' key={`${mode}-${catFilter}-${memberFilter}`}>
-				{groups.map((group, gi) => (
-					<div key={group.key} style={{ animationDelay: `${Math.min(gi, 11) * 35}ms` }}>
-						<div className='oogst-month-head'>
-							<div className='oogst-month-title'>{monthLabel(group.key)}</div>
-							<div className={`oogst-month-sum ${isUit ? 'exp-total-uit' : 'exp-total-in'}`}>{fmtSigned(group.total, mode)}</div>
-						</div>
-						<div className='oogst-month-items'>
-							{group.items.map((e) => {
-								const cat = resolve(e)
-								return (
-									<div key={e.id} className='oogst-row'>
-										<div className={`exp-icon exp-icon-${cat.tone}`}>
-											<i className={`fa-solid ${cat.icon}`} />
-										</div>
-										<div className='oogst-row-main'>
-											<div className='oogst-row-title'>
-												<b>{e.description}</b>
-											</div>
-											<div className='oogst-chips'>
-												<span className='oogst-chip'>{e.date}</span>
-												<span className={`exp-badge exp-badge-${cat.tone}`}>
-													<i className={`fa-solid ${cat.icon}`} />
-													{cat.label}
-												</span>
-												{(() => {
-													const name = assigneeName(e)
-													if (!name) return null
-													const self = e.assigneeId === currentUserId
-													return (
-														<span
-															className='shop-card-assignee'
-															title={self ? `Voor jou (${name})` : `Voor ${name}`}>
-															<span className='shop-card-assignee-avatar' aria-hidden='true'>
-																{(name.trim()[0] ?? '?').toUpperCase()}
-															</span>
-															Voor {self ? 'jou' : name}
-														</span>
-													)
-												})()}
-											</div>
-										</div>
-										<div className={`oogst-row-total ${isUit ? 'exp-total-uit' : 'exp-total-in'}`}>
-											{fmtSigned(e.amount, mode)}
-										</div>
-										<div className='pd-card-actions'>
-											<button onClick={() => startEdit(e)} title='Bewerken' aria-label='Bewerken'>
-												<i className='fa-solid fa-pen' />
-											</button>
-											<button
-												className='btn-danger'
-												onClick={() => setPendingDelete(e)}
-												title='Verwijderen'
-												aria-label='Verwijderen'>
-												<i className='fa-solid fa-trash' />
-											</button>
-										</div>
-									</div>
-								)
-							})}
-						</div>
-					</div>
-				))}
+				<div className='hv-panel hv-table-panel'>
+					<table className='hv-table' ref={tableRef}>
+						<thead>
+							<tr>
+								<th scope='col'>Omschrijving</th>
+								<th scope='col' className='hv-col-date'>Datum</th>
+								<th scope='col' className='hv-col-price'>Categorie</th>
+								<th scope='col' className='hv-col-price'>Voor</th>
+								<th scope='col' className='hv-num'>Bedrag</th>
+							</tr>
+						</thead>
+						{groups.map((group) => (
+							<tbody key={group.key}>
+								<tr className='hv-group' data-flip={group.key}>
+									<th scope='rowgroup'>{monthLabel(group.key)}</th>
+									<td className='hv-col-date' />
+									<td className='hv-col-price' />
+									<td className='hv-col-price' />
+									<td className='hv-num'>{fmtSigned(group.total, mode)}</td>
+								</tr>
+								{group.items.map((e) => {
+									const cat = resolve(e)
+									const name = assigneeName(e)
+									const who = name ? (e.assigneeId === currentUserId ? 'Jou' : name) : null
+									const day = new Date(e.date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })
+									return (
+										<tr
+											key={e.id}
+											data-flip={e.id}
+											className='hv-row'
+											onClick={(ev) => {
+												if (!(ev.target as HTMLElement).closest('button')) startEdit(e)
+											}}>
+											<td>
+												<div className='hv-name-text'>
+													<button
+														type='button'
+														className='hv-name-btn'
+														onClick={() => startEdit(e)}
+														aria-label={`${e.description} bewerken`}>
+														{e.description}
+													</button>
+													<span className='hv-name-date'>
+														{[day, cat.label, who && `voor ${who === 'Jou' ? 'jou' : who}`].filter(Boolean).join(' · ')}
+													</span>
+												</div>
+											</td>
+											<td className='hv-col-date'>{day}</td>
+											<td className='hv-col-price'>{cat.label}</td>
+											<td className='hv-col-price'>{who ?? '–'}</td>
+											<td className='hv-num hv-strong'>{fmtSigned(e.amount, mode)}</td>
+										</tr>
+									)
+								})}
+							</tbody>
+						))}
+					</table>
 				</div>
 			)}
 			<ConfirmModal

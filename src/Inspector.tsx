@@ -6,6 +6,7 @@ import { cropLabel, fitCropCounts, cropAreaForCounts } from "./cropIcons";
 import { CropGlyph } from "./CropIconPicker";
 import { objectDef } from "./gardenObjects";
 import { ConfirmModal } from "./ConfirmModal";
+import { distinctNames } from "./elementNames";
 
 interface Props {
   locked?: boolean;
@@ -89,13 +90,16 @@ function elementIconClass(el: GardenElement): string {
 
 function ElementList({
   elements,
+  catalog,
   activeId,
   onSelect,
 }: {
   elements: GardenElement[];
+  catalog: Crop[];
   activeId: string | null;
   onSelect: (id: string) => void;
 }) {
+  const names = useMemo(() => distinctNames(elements, catalog), [elements, catalog]);
   if (elements.length === 0) {
     return <p className="insp-hint">Nog geen elementen. Teken hierboven een bed of pad.</p>;
   }
@@ -109,13 +113,13 @@ function ElementList({
           aria-selected={el.id === activeId}
           className={el.id === activeId ? "insp-row insp-row-active" : "insp-row"}
           onClick={() => onSelect(el.id)}
-          title={`${el.label || elementKindName(el)} selecteren`}
+          title={`${names.get(el.id) || elementKindName(el)} selecteren`}
         >
           <span className="insp-row-icon" style={{ background: `${el.color}1f`, color: el.color }}>
             <i className={elementIconClass(el)} />
           </span>
           <span className="insp-row-main">
-            <span className="insp-row-title">{el.label || elementKindName(el)}</span>
+            <span className="insp-row-title">{names.get(el.id) || elementKindName(el)}</span>
             <span className="insp-row-meta">
               {elementKindName(el)}
               {el.type === "bed" && el.crops.length > 0 && ` · ${el.crops.length} ${el.crops.length === 1 ? "gewas" : "gewassen"}`}
@@ -869,7 +873,7 @@ export function Inspector({
           <span>Elementen</span>
           <span className="insp-list-count">{parents.length}</span>
         </h4>
-        <ElementList elements={parents} activeId={null} onSelect={onSelectElement} />
+        <ElementList catalog={catalog} elements={parents} activeId={null} onSelect={onSelectElement} />
         {parents.length > 0 && (
           <p className="insp-hint insp-list-hint">
             Klik een element aan om het te bewerken.
@@ -1061,8 +1065,8 @@ export function Inspector({
           <span className="insp-kind">{elementKind}</span>
           <span className="insp-size">
             {element.shape === "circle"
-              ? `⌀ ${fmtM(element.widthM)} m`
-              : `${fmtM(element.widthM)} × ${fmtM(element.heightM)} m`}
+              ? `⌀ ${fmtM(element.widthM)}`
+              : `${fmtM(element.widthM)} × ${fmtM(element.heightM)}`}
           </span>
         </div>
         <button
@@ -1181,6 +1185,7 @@ export function Inspector({
             : `Alle elementen (${elements.length})`}
         </h4>
         <ElementList
+          catalog={catalog}
           elements={
             element?.type === "veld"
               ? elements.filter((e) => elementInVeld(e, element))

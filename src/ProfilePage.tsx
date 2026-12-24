@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "./types";
 import type { Theme } from "./useTheme";
-import { ThemeToggle } from "./ThemeToggle";
 import { UserMenu } from "./UserMenu";
 import { Navbar } from "./Navbar";
 import { LogoMark } from "./Logo";
@@ -129,8 +128,7 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
         }
         actions={
           <>
-            <UserMenu username={user.username} onLogout={onLogout} onOpenProfile={onOpenProfile} />
-            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <UserMenu username={user.username} theme={theme} onToggleTheme={onToggleTheme} onLogout={onLogout} onOpenProfile={onOpenProfile} />
           </>
         }
       />

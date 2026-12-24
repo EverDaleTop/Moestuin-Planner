@@ -1,3 +1,4 @@
+import { freeLabel } from "./elementNames";
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { AppData, Crop, Garden, GardenElement, CropAssignment, HarvestEntry, SowingEntry, Expense, Income, ShoppingItem, TodoItem, GardenObjectKey, GaasData, User } from "./types";
 import { id, findFreeCropArea, roundM, PX_PER_M, dedupeCatalog, DEFAULT_CROP_CATALOG, seedCatalog } from "./storage";
@@ -167,6 +168,8 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(() => readLastGarden());
   /** tuin openen: ook animeren als je direct in een tuin binnenkomt */
   const [animateGardenIn, setAnimateGardenIn] = useState(() => readLastGarden() !== null);
+  /** Overzicht infaden bij terugkeer uit een tuin of profiel, niet na het inloggen. */
+  const [animateListIn, setAnimateListIn] = useState(false);
   /** Profielpagina open (werkt vanaf lijst én editor; terugkeer herstelt de vorige plek). */
   const [profileOpen, setProfileOpen] = useState(() => readProfileOpen());
   const [presence, setPresence] = useState(0);
@@ -297,8 +300,9 @@ export default function App() {
     return off;
   }, [reloadList, initialCache]);
 
-  const handleAuthed = useCallback((u: User, token: string) => {
+  const handleAuthed = useCallback(async (u: User, token: string) => {
     setToken(token);
+    setAnimateListIn(false);
     // Matching cache van dezelfde gebruiker: meteen tuinen tonen, daarna
     // pas op de achtergrond verversen.
     const cached = readGardensCache();
@@ -310,6 +314,18 @@ export default function App() {
       clearGardensCache();
       setData({ gardens: [] });
       setUserNames({});
+      // Geen cache: op het inlogscherm wachten tot de tuinen er zijn, zodat
+      // het overzicht in één keer compleet verschijnt. Bij een trage server
+      // gaan we na 8 seconden toch door.
+      await Promise.race([
+        reloadList(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
+      ]);
+      // Sessie intussen geweigerd: op het inlogscherm blijven.
+      if (getToken() !== token) return;
+      setUser(u);
+      setBooted(true);
+      return;
     }
     setUser(u);
     setBooted(true);
@@ -715,14 +731,13 @@ export default function App() {
 
   const addElementAt = useCallback(
     (gId: string, type: "bed" | "path" | "veld", x: number, y: number, widthM: number, heightM: number) => {
-      const count = data.gardens.find((g) => g.id === gId)?.elements.filter(
-        (e) => e.type === type
-      ).length ?? 0;
+      const same = data.gardens.find((g) => g.id === gId)?.elements.filter((e) => e.type === type) ?? [];
+      const prefix = type === "bed" ? "Bed" : type === "veld" ? "Veld" : "Pad";
       const at = syncNow();
       const el: GardenElement = {
         id: id(),
         type,
-        label: type === "bed" ? `Bed ${count + 1}` : type === "veld" ? `Veld ${count + 1}` : `Pad ${count + 1}`,
+        label: freeLabel(prefix, same.length + 1, same.map((e) => e.label)),
         x,
         y,
         widthM: Math.max(0.1, widthM),
@@ -905,13 +920,21 @@ export default function App() {
   const duplicateElements = useCallback(
     (gId: string, ids: string[]) => {
       const at = syncNow();
-      const srcs =
-        data.gardens
-          .find((g) => g.id === gId)
-          ?.elements.filter((e) => ids.includes(e.id)) ?? [];
+      const all = data.gardens.find((g) => g.id === gId)?.elements ?? [];
+      const srcs = all.filter((e) => ids.includes(e.id));
+      // Een kopie van "Bed 14" krijgt een vrij nummer; eigen namen blijven staan.
+      const taken = all.map((e) => e.label);
+      const copyLabel = (label: string) => {
+        const m = /^(Bed|Veld|Pad) (\d+)$/.exec(label.trim());
+        if (!m) return label;
+        const next = freeLabel(m[1], Number(m[2]) + 1, taken);
+        taken.push(next);
+        return next;
+      };
       const copies: GardenElement[] = srcs.map((src) => ({
         ...src,
         id: id(),
+        label: copyLabel(src.label),
         x: src.x + 30,
         y: src.y + 30,
         updatedAt: at,
@@ -1341,7 +1364,10 @@ const removeShopping = useCallback(
         user={user}
         theme={theme}
         onToggleTheme={toggleTheme}
-        onBack={() => setProfileOpen(false)}
+        onBack={() => {
+          setAnimateListIn(true);
+          setProfileOpen(false);
+        }}
         onLogout={logout}
         onOpenProfile={() => setProfileOpen(true)}
         onProfileUpdated={handleProfileUpdated}
@@ -1364,6 +1390,7 @@ const removeShopping = useCallback(
       onLogout={logout}
       onOpenProfile={() => setProfileOpen(true)}
       loading={listLoading}
+      animateIn={animateListIn}
     />
   );
 
@@ -1387,7 +1414,10 @@ const removeShopping = useCallback(
       onNameChange={(name) => updateGarden(garden.id, (g) => ({ ...g, name, updatedAt: syncNow() }))}
       onGardenUpdated={onGardenUpdated}
       onDeleteGarden={() => deleteGarden(garden.id)}
-      onBack={() => setActiveId(null)}
+      onBack={() => {
+        setAnimateListIn(true);
+        setActiveId(null);
+      }}
       onAddFrame={(type, x, y, w, h) => addElementAt(garden.id, type, x, y, w, h)}
       onAddObject={(key, x, y, gaas) => addObject(garden.id, key, x, y, gaas)}
       onUpdateElement={(eId, patch) => updateElement(garden.id, eId, patch)}

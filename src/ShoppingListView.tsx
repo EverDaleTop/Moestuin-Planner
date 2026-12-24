@@ -1,6 +1,8 @@
+import { fmtEuro } from "./money";
 import { useMemo, useState } from "react";
 import type { ShoppingItem } from "./types";
 import { useCollapseForm } from "./useCollapseForm";
+import { useFlip } from "./useFlip";
 import { lineTotal, parseQty } from "./shopping";
 import { EXPENSE_CATEGORIES, categoryByKey } from "./expenseCategories";
 import { CategoryDropdown } from "./CategoryDropdown";
@@ -19,15 +21,24 @@ interface Props {
   onToggleDone?: (item: ShoppingItem, done: boolean) => void;
 }
 
-function fmtEuro(v: number): string {
-  return `€${v.toFixed(2).replace(".", ",")}`;
-}
-
 function normalizeUrl(url: string): string {
   const t = url.trim();
   if (!t) return "";
   if (/^https?:\/\//i.test(t)) return t;
   return `https://${t}`;
+}
+
+/** Leesbare winkelnaam: de herkende winkel, anders het domein van de link. */
+function storeName(item: ShoppingItem): string {
+  let name = item.source?.trim() ?? "";
+  if (!name && item.url) {
+    try {
+      name = new URL(normalizeUrl(item.url)).hostname.replace(/^www\./, "");
+    } catch {
+      name = "Winkel";
+    }
+  }
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdate, onRemove, onToggleDone }: Props) {
@@ -111,8 +122,8 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
     setEditEntry(item);
     sheet.openForm();
   };
+  // editEntry blijft staan: anders verspringt het venster tijdens het sluiten.
   const closeForm = () => {
-    setEditEntry(null);
     sheet.closeForm();
   };
   const saveForm = (data: Omit<ShoppingItem, "id" | "createdAt" | "done">) => {
@@ -121,13 +132,85 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
     closeForm();
   };
 
-  /** Productkaart: klik opent de productpagina (als die er is). */
-  const openProduct = (item: ShoppingItem) => {
-    if (!item.url) return;
-    window.open(normalizeUrl(item.url), "_blank", "noopener,noreferrer");
+  /** Verwijderen zit in het bewerkvenster: eerst dat sluiten, dan bevestigen. */
+  const askDelete = () => {
+    if (!editEntry) return;
+    setPendingDelete(editEntry);
+    closeForm();
   };
 
-  /** Bewerken gaat via de expliciete potloodknop op de kaart. */
+  const openItems = filtered.filter((i) => !i.done);
+  const doneItems = filtered.filter((i) => i.done);
+
+  const gridRef = useFlip<HTMLDivElement>(
+    `${openItems.map((i) => i.id).join()}|${doneItems.map((i) => i.id).join()}`
+  );
+
+  const renderCard = (item: ShoppingItem) => {
+    const name = assigneeName(item);
+    const total = lineTotal(item);
+    const qty = parseQty(item.quantity);
+    const store = storeName(item);
+    const meta = [
+      qty > 1 ? (item.price ? `${item.quantity} × ${fmtEuro(item.price)}` : `Aantal: ${item.quantity}`) : null,
+      item.note || null,
+    ].filter(Boolean);
+    return (
+      <article key={item.id} data-flip={item.id} className={`bood-card${item.done ? " is-done" : ""}`}>
+        <div className="bood-photo">
+          {item.imageUrl ? (
+            <img src={item.imageUrl} alt="" loading="lazy" />
+          ) : (
+            <i
+              className={`fa-solid ${item.category ? categoryByKey(item.category).icon : "fa-cart-shopping"}`}
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        {item.url && (
+          <a
+            className="bood-store"
+            href={normalizeUrl(item.url)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${item.title} openen bij ${store}`}
+          >
+            <span>{store}</span>
+            <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+          </a>
+        )}
+        <button
+          type="button"
+          className="bood-main"
+          onClick={() => startEdit(item)}
+          aria-label={`${item.title} bewerken`}
+        >
+          <span className="bood-title">{item.title}</span>
+          {meta.length > 0 && <span className="bood-meta">{meta.join(" · ")}</span>}
+          {name && (
+            <span className="bood-who">
+              <i className="fa-solid fa-user" aria-hidden="true" />
+              <span>Voor {item.assigneeId === currentUserId ? "jou" : name}</span>
+            </span>
+          )}
+        </button>
+        <div className="bood-foot">
+          <span className="bood-price">{total > 0 ? fmtEuro(total) : ""}</span>
+          <button
+            type="button"
+            className="bood-check"
+            onClick={() => toggleDone(item)}
+            title={item.done ? "Terugzetten naar open (uitgave wordt verwijderd)" : "Afvinken (komt bij Uitgaven)"}
+            aria-pressed={item.done}
+            aria-label={`${item.title} ${item.done ? "terugzetten naar open" : "afvinken"}`}
+          >
+            <i className="fa-solid fa-check" aria-hidden="true" />
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <div className="oogst-wrap bood-page">
       <div className="oogst-head">
@@ -162,6 +245,7 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
         members={members}
         currentUserId={currentUserId}
         onClose={closeForm}
+        onDelete={askDelete}
         onSave={saveForm}
       />
 
@@ -221,166 +305,18 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
         </div>
       )}
 
-      {/* key op de filter: bij een filterwissel her-mounten de kaarten, zodat
-          ze netjes in-faden (stagger) i.p.v. ineens te verspringen. */}
-      <div className="shop-grid" key={`${filter}-${catFilter}-${memberFilter}`}>
-        {filtered.map((item, i) => (
-          <div
-            key={item.id}
-            style={{ animationDelay: `${Math.min(i, 11) * 35}ms` }}
-            className={`shop-card ${item.done ? "shop-card-done" : ""}${item.url ? " shop-card-clickable" : ""}`}
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest("a, button, input")) return;
-              openProduct(item);
-            }}
-            role={item.url ? "link" : undefined}
-            tabIndex={item.url ? 0 : undefined}
-            onKeyDown={(e) => {
-              if (item.url && e.key === "Enter") openProduct(item);
-            }}
-            aria-label={item.url ? `${item.title} openen bij de winkel` : undefined}
-          >
-            {item.imageUrl && (
-            <div className="shop-card-media">
-              <img src={item.imageUrl} alt="" loading="lazy" />
-              {item.source && <span className="shop-card-source">{item.source}</span>}
-              <div className="shop-card-tools" onClick={(e) => e.stopPropagation()}>
-                {item.url && (
-                  <a
-                    className="shop-card-tool"
-                    href={normalizeUrl(item.url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Open productlink"
-                  >
-                    <i className="fa-solid fa-up-right-from-square" />
-                  </a>
-                )}
-                <button className="shop-card-tool" onClick={() => startEdit(item)} title="Bewerken">
-                  <i className="fa-solid fa-pen" />
-                </button>
-                <button
-                  className="shop-card-tool shop-card-tool-danger"
-                  onClick={() => setPendingDelete(item)}
-                  title="Verwijderen"
-                >
-                  <i className="fa-solid fa-trash" />
-                </button>
-              </div>
-            </div>
-            )}
-            <div className="shop-card-body">
-              {item.category && (
-                <span
-                  className={`shop-card-eyebrow shop-card-cat-${categoryByKey(item.category).tone}`}
-                >
-                  <i className={`fa-solid ${categoryByKey(item.category).icon}`} />
-                  {categoryByKey(item.category).label}
-                </span>
-              )}
-              <div className="shop-card-title">
-                {item.url ? (
-                  <a
-                    href={normalizeUrl(item.url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={item.url}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {item.title}
-                  </a>
-                ) : (
-                  item.title
-                )}
-              </div>
-              {(() => {
-                const name = assigneeName(item);
-                const self = item.assigneeId === currentUserId;
-                if (!name) return null;
-                return (
-                  <div className="shop-card-meta">
-                    <span
-                      className={`shop-card-assignee${self ? " is-self" : ""}`}
-                      title={self ? `Voor jou (${name})` : `Voor ${name}`}
-                    >
-                      <span className="shop-card-assignee-avatar" aria-hidden="true">
-                        {(name.trim()[0] ?? "?").toUpperCase()}
-                      </span>
-                      <span className="shop-card-assignee-name">
-                        <span className="shop-card-assignee-label">Voor</span>
-                        <strong>{self ? "jou" : name}</strong>
-                      </span>
-                    </span>
-                  </div>
-                );
-              })()}
-              {item.note && <div className="shop-card-note">{item.note}</div>}
-              <div className="shop-card-foot">
-                <div className="shop-card-prices">
-                  {(() => {
-                    const qtyN = parseQty(item.quantity);
-                    const price = item.price ?? 0;
-                    const hasPrice = price > 0;
-                    if (hasPrice) {
-                      return (
-                        <>
-                          <span className="shop-card-price">{fmtEuro(lineTotal(item))}</span>
-                          {qtyN >= 1 && (
-                            <span className="shop-card-sub">
-                              {item.quantity} × {fmtEuro(price)}
-                            </span>
-                          )}
-                        </>
-                      );
-                    }
-                    return null;
-                  })()}
-                </div>
-                {!item.imageUrl && (
-                  <span className="shop-card-minitools" onClick={(e) => e.stopPropagation()}>
-                    {item.url && (
-                      <a
-                        className="shop-card-minitool"
-                        href={normalizeUrl(item.url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Open productlink"
-                      >
-                        <i className="fa-solid fa-up-right-from-square" />
-                      </a>
-                    )}
-                    <button className="shop-card-minitool" onClick={() => startEdit(item)} title="Bewerken">
-                      <i className="fa-solid fa-pen" />
-                    </button>
-                    <button
-                      className="shop-card-minitool shop-card-minitool-danger"
-                      onClick={() => setPendingDelete(item)}
-                      title="Verwijderen"
-                    >
-                      <i className="fa-solid fa-trash" />
-                    </button>
-                  </span>
-                )}
-                <button
-                  className={`shop-card-check${item.done ? " shop-card-check-done" : ""}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleDone(item);
-                  }}
-                  title={
-                    item.done
-                      ? "Terugzetten naar open — uitgave wordt verwijderd"
-                      : "Afvinken — komt op de Uitgaven-pagina"
-                  }
-                  aria-pressed={item.done}
-                  aria-label={item.done ? "Terugzetten naar open" : "Afvinken"}
-                >
-                  <i className="fa-solid fa-check" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
+      {/* Eén grid en één array voor beide groepen: zo blijft een kaart bestaan bij het
+          afvinken en kan hij vloeiend naar zijn nieuwe plek schuiven. */}
+      <div className="bood-list" ref={gridRef}>
+        {[
+          ...openItems.map(renderCard),
+          doneItems.length > 0 && (
+            <h2 key="done-head" data-flip="done-head" className="bood-group">
+              Afgevinkt
+            </h2>
+          ),
+          ...doneItems.map(renderCard),
+        ]}
       </div>
 
       <ConfirmModal

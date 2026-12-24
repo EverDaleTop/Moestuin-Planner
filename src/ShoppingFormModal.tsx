@@ -69,10 +69,12 @@ interface Props {
   members: ShopMember[];
   currentUserId?: string;
   onClose: () => void;
+  /** alleen bij bewerken: product van de lijst halen */
+  onDelete?: () => void;
   onSave: (data: Omit<ShoppingItem, "id" | "createdAt" | "done">) => void;
 }
 
-export function ShoppingFormModal({ mounted, open, edit, members, currentUserId, onClose, onSave }: Props) {
+export function ShoppingFormModal({ mounted, open, edit, members, currentUserId, onClose, onDelete, onSave }: Props) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -291,6 +293,11 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
         </div>
 
         <div className="crop-modal-actions">
+          {edit && onDelete && (
+            <button type="button" className="btn-ghost shop-form-delete" onClick={onDelete}>
+              Verwijderen
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={onClose}>
             Annuleren
           </button>

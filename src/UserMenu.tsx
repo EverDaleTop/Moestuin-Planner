@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAnchoredPopover } from "./useAnchoredPopover";
+import type { Theme } from "./useTheme";
 
 interface Props {
   username: string;
+  theme: Theme;
+  onToggleTheme: () => void;
   onLogout: () => void;
   onOpenProfile: () => void;
 }
 
 /**
- * Gebruikersmenu (avatar-chip + dropdown met profiel en uitloggen). Eén component dat op
+ * Gebruikersmenu (avatar-chip + dropdown met profiel, thema en uitloggen). Eén component dat op
  * elke pagina exact dezelfde markup rendert, zodat het menu er overal
  * hetzelfde uitziet en zich hetzelfde gedraagt.
  */
-export function UserMenu({ username, onLogout, onOpenProfile }: Props) {
+export function UserMenu({ username, theme, onToggleTheme, onLogout, onOpenProfile }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuClosing, setMenuClosing] = useState(false);
   const closeTimer = useRef<number | null>(null);
@@ -122,9 +125,6 @@ export function UserMenu({ username, onLogout, onOpenProfile }: Props) {
         <span className="gl-user-avatar" aria-hidden="true">
           {initial}
         </span>
-        <span className="gl-user-caret" aria-hidden="true">
-          <i className="fa-solid fa-chevron-down" />
-        </span>
       </button>
       {menuOpen &&
         createPortal(
@@ -160,6 +160,10 @@ export function UserMenu({ username, onLogout, onOpenProfile }: Props) {
               <i className="fa-solid fa-chevron-right gl-menu-head-go" aria-hidden="true" />
             </button>
             <div className="gl-menu-sep" aria-hidden="true" />
+            <button className="gl-menu-item" role="menuitem" onClick={onToggleTheme}>
+              <i className={`fa-solid ${theme === "dark" ? "fa-sun" : "fa-moon"}`} aria-hidden="true" />{" "}
+              {theme === "dark" ? "Lichte modus" : "Donkere modus"}
+            </button>
             <button
               className="gl-menu-item gl-menu-danger"
               role="menuitem"

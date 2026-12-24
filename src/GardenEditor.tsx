@@ -19,7 +19,6 @@ import type {
 	TodoItem,
 } from './types'
 import { GardenCanvas } from './GardenCanvas'
-import { LogoMark } from './Logo'
 import type { PreviewPayload } from './realtime'
 import { Inspector, inspectorElementInVeld } from './Inspector'
 import type { PresenceMember } from './realtime'
@@ -31,9 +30,9 @@ import { TodoListView } from './TodoListView'
 import { PlantCatalog } from './PlantDatabase'
 import { CalendarView } from './CalendarView'
 import { GardenSettings } from './GardenSettings'
-import { SidebarThemeRow, ThemeToggle } from './ThemeToggle'
+import { SidebarThemeRow } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
-import { sowableInMonth, harvestableInMonth } from './sowing'
+import { sowableInMonth } from './sowing'
 import { PX_PER_M } from './storage'
 import type { Theme } from './useTheme'
 
@@ -57,12 +56,8 @@ const IconCrop = () => <FaIcon cls='fa-solid fa-seedling' />
 interface MenuItem {
 	key: string
 	label: string
-	icon: string
 	/** badge rechts in het menu, bv. aantal openstaande boodschappen */
 	count?: number
-	/** icoontje vÃ³Ã³r het getal in de badge, bv. 'fa-seedling' */
-	countIcon?: string
-	hint?: string
 }
 
 /**
@@ -71,13 +66,11 @@ interface MenuItem {
  */
 function NavMenu({
 	label,
-	icon,
 	activeKey,
 	items,
 	onSelect,
 }: {
 	label: string
-	icon: string
 	activeKey: string
 	items: MenuItem[]
 	onSelect: (key: string) => void
@@ -168,7 +161,6 @@ function NavMenu({
 				aria-haspopup='menu'
 				aria-expanded={open && !closing}
 				title={current?.label ?? label}>
-				<i className={`fa-solid ${icon}`} aria-hidden='true' />
 				{label}
 				<i className={`fa-solid fa-chevron-down ge-menu-caret${open && !closing ? ' open' : ''}`} />
 			</button>
@@ -191,24 +183,8 @@ function NavMenu({
 									onSelect(i.key)
 									requestClose()
 								}}>
-								<span className='ge-menu-ic' aria-hidden='true'>
-									<i className={`fa-solid ${i.icon}`} />
-								</span>
-								<span className='ge-menu-text'>
-									<span className='ge-menu-name'>{i.label}</span>
-									{i.hint && <span className='ge-menu-hint'>{i.hint}</span>}
-								</span>
-								{shownActive && (
-									<i className='fa-solid fa-check ge-menu-check' />
-								)}
-								{!shownActive && !!i.count && (
-									<span className='ge-menu-count'>
-										{i.count}
-									</span>
-								)}
-								{!shownActive && !i.count && (
-									<i className='fa-solid fa-chevron-right ge-menu-go' aria-hidden='true' />
-								)}
+								<span className='ge-menu-name'>{i.label}</span>
+								{!!i.count && <span className='ge-menu-count'>{i.count}</span>}
 							</button>
 						)
 					})}
@@ -677,10 +653,6 @@ export function GardenEditor(props: Props) {
 		[catalog],
 	)
 
-	const harvestableThisMonth = useMemo(
-		() => harvestableInMonth(catalog, new Date().getMonth() + 1).length,
-		[catalog],
-	)
 
 	const openShopping = useMemo(
 		() => (garden.shopping ?? []).filter((s) => !s.done).length,
@@ -821,9 +793,6 @@ export function GardenEditor(props: Props) {
 						aria-label='Terug naar tuinen'>
 						<i className='fa-solid fa-arrow-left' />
 					</button>
-					<span className='ge-brand-logo' aria-hidden='true'>
-						<LogoMark size={34} />
-					</span>
 					<div className='ge-title-wrap'>
 						<input
 							ref={titleRef}
@@ -843,78 +812,56 @@ export function GardenEditor(props: Props) {
 					<button
 						className={`nav-tab ${editorTab === 'canvas' ? 'nav-active' : ''}`}
 						onClick={() => { setEditorTab('canvas'); setMobileMenuOpen(false) }}>
-						<i className='fa-solid fa-map' aria-hidden='true' />
 						Tuin
 					</button>
 					<NavMenu
 						label='Gewassen'
-						icon='fa-carrot'
 						activeKey={editorTab}
 						items={[
 							{
 								key: 'gewassen',
 								label: 'Gewassenlijst',
-								icon: 'fa-seedling',
-								hint: 'Alles in deze tuin',
 							},
 							{
 								key: 'kalender',
 								label: 'Zaaikalender',
-								icon: 'fa-calendar-days',
 								count: sowableThisMonth,
-								countIcon: 'fa-seedling',
-								hint:
-									harvestableThisMonth > 0
-										? `${harvestableThisMonth} te oogsten`
-										: 'nu te zaaien',
 							},
 							{
 								key: 'oogst',
 								label: 'Oogst',
-								icon: 'fa-basket-shopping',
-								hint: 'Wat je hebt geoogst',
 							},
 						]}
 						onSelect={(key) => { setEditorTab(key as typeof editorTab); setMobileMenuOpen(false) }}
 					/>
 					<NavMenu
 						label='Lijsten'
-						icon='fa-list-check'
 						activeKey={editorTab}
 						items={[
 							{
 								key: 'boodschappen',
 								label: 'Boodschappen',
-								icon: 'fa-cart-shopping',
 								count: openShopping,
-								hint: 'Wat je nog moet halen',
 							},
 							{
 								key: 'taken',
 								label: 'Taken',
-								icon: 'fa-list-check',
 								count: openTodos,
-								hint: 'Wat er nog moet gebeuren',
 							},
 						]}
 						onSelect={(key) => { setEditorTab(key as typeof editorTab); setMobileMenuOpen(false) }}
 					/>
 					<NavMenu
 						label='Meer'
-						icon='fa-ellipsis'
 						activeKey={editorTab}
 						items={[
 							{
 								key: 'uitgaven',
 								label: 'Uitgaven',
-								icon: 'fa-receipt',
-								hint: 'Kosten en inkomsten',
 							},
 							{
 								key: 'instellingen',
 								label: 'Instellingen',
-								icon: 'fa-gear',
-								hint: 'Tuinnaam en leden',
 							},
 						]}
 						onSelect={(key) => { setEditorTab(key as typeof editorTab); setMobileMenuOpen(false) }}
@@ -927,8 +874,7 @@ export function GardenEditor(props: Props) {
 							<i className='fa-solid fa-check' aria-hidden='true' /> Opgeslagen
 						</span>
 					)}
-					<UserMenu username={username} onLogout={onLogout} onOpenProfile={onOpenProfile} />
-					<ThemeToggle theme={theme} onToggle={onToggleTheme} />
+					<UserMenu username={username} theme={theme} onToggleTheme={onToggleTheme} onLogout={onLogout} onOpenProfile={onOpenProfile} />
 					<button
 						type='button'
 						className='ge-side-toggle'

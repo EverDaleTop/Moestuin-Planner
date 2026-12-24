@@ -71,10 +71,12 @@ interface Props {
   members: { id: string; name: string }[];
   currentUserId?: string;
   onClose: () => void;
+  /** alleen bij bewerken: regel verwijderen */
+  onDelete?: () => void;
   onSave: (data: ExpenseFormData) => void;
 }
 
-export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUserId, onClose, onSave }: Props) {
+export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUserId, onClose, onDelete, onSave }: Props) {
   const isUit = mode === "uit";
   const cats = isUit ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
 
@@ -193,6 +195,11 @@ export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUs
         </div>
 
         <div className="crop-modal-actions">
+          {edit && onDelete && (
+            <button type="button" className="btn-ghost shop-form-delete" onClick={onDelete}>
+              Verwijderen
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={onClose}>
             Annuleren
           </button>

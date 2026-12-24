@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Crop, GardenElement, TodoItem } from "./types";
 import { useCollapseForm } from "./useCollapseForm";
+import { useFlip } from "./useFlip";
+import { distinctNames } from "./elementNames";
+import { ConfirmModal } from "./ConfirmModal";
 import { SheetModal } from "./SheetModal";
 import { CategoryDropdown } from "./CategoryDropdown";
 import { inspectorElementInVeld } from "./Inspector";
@@ -18,9 +21,9 @@ interface Props {
 }
 
 const PRIORITIES = [
-  { key: "low", label: "Laag", icon: "fa-arrow-down" },
-  { key: "normal", label: "Normaal", icon: "fa-minus" },
-  { key: "high", label: "Hoog", icon: "fa-arrow-up" },
+  { key: "low", label: "Laag" },
+  { key: "normal", label: "Normaal" },
+  { key: "high", label: "Hoog" },
 ] as const;
 
 type Priority = (typeof PRIORITIES)[number]["key"];
@@ -46,6 +49,7 @@ export function TodoListView({
 }: Props) {
   const sheet = useCollapseForm();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<TodoItem | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "open" | "done">("all");
   const [title, setTitle] = useState("");
@@ -61,7 +65,28 @@ export function TodoListView({
         .sort((a, b) => a.label.localeCompare(b.label, "nl")),
     [elements]
   );
-  const fieldName = useMemo(() => new Map(fields.map((f) => [f.id, f.label])), [fields]);
+  /** Bedden per veld, zodat je in het formulier ziet welk bed waar ligt. */
+  const fieldGroups = useMemo(() => {
+    const velden = fields.filter((f) => f.type === "veld");
+    const groups = velden.map((veld) => ({ key: veld.id, veld, beds: [] as GardenElement[] }));
+    const loose: GardenElement[] = [];
+    for (const bed of fields) {
+      if (bed.type !== "bed") continue;
+      const group = groups.find((g) => inspectorElementInVeld(bed, g.veld));
+      (group?.beds ?? loose).push(bed);
+    }
+    return { groups, loose };
+  }, [fields]);
+  /** Weergavenaam per bed of veld; gelijknamige bedden in een veld zijn herkenbaar. */
+  const fieldName = useMemo(
+    () =>
+      new Map([
+        ...fields.map((f) => [f.id, f.label] as const),
+        ...fieldGroups.groups.flatMap((g) => [...distinctNames(g.beds, catalog)]),
+        ...distinctNames(fieldGroups.loose, catalog),
+      ]),
+    [fields, fieldGroups, catalog]
+  );
   const elementById = useMemo(() => new Map(elements.map((e) => [e.id, e])), [elements]);
   const cropNameById = useMemo(() => new Map(catalog.map((c) => [c.id, c.name])), [catalog]);
 
@@ -123,9 +148,27 @@ export function TodoListView({
     sheet.closeForm();
   };
 
+  /** Verwijderen zit in het bewerkvenster: eerst dat sluiten, dan bevestigen. */
+  const askDelete = () => {
+    setPendingDelete(items.find((i) => i.id === editingId) ?? null);
+    closeForm();
+  };
+
   const togglePicked = (id: string) => {
     setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
+
+  const renderPick = (f: GardenElement, isVeld = false) => (
+    <button
+      key={f.id}
+      type="button"
+      className={`task-pick${isVeld ? " is-veld" : ""}${picked.includes(f.id) ? " is-active" : ""}`}
+      onClick={() => togglePicked(f.id)}
+      aria-pressed={picked.includes(f.id)}
+    >
+      {fieldName.get(f.id) ?? f.label}
+    </button>
+  );
 
   const canSave = title.trim().length > 0;
 
@@ -140,6 +183,83 @@ export function TodoListView({
     if (editingId) onUpdate(editingId, payload);
     else onAdd(payload);
     closeForm();
+  };
+
+  const openItems = filtered.filter((i) => !i.done);
+  const doneItems = filtered.filter((i) => i.done);
+  const listRef = useFlip<HTMLDivElement>(
+    `${openItems.map((i) => i.id).join()}|${doneItems.map((i) => i.id).join()}`
+  );
+
+  const renderPlace = (id: string) => {
+    const el = elementById.get(id);
+    const label = fieldName.get(id) ?? "";
+    const veld =
+      el?.type === "bed"
+        ? elements.find((v) => v.type === "veld" && v.id !== el.id && inspectorElementInVeld(el, v))
+        : undefined;
+    const crops = [
+      ...new Set((el?.crops ?? []).map((c) => cropNameById.get(c.cropId)).filter((n): n is string => !!n)),
+    ];
+    const where = veld ? `${label}, ${veld.label}` : label;
+    return (
+      <button
+        key={id}
+        type="button"
+        className="task-place"
+        onClick={() => onLocateElement(id)}
+        title={`Toon in de tuin${crops.length > 0 ? ` (${crops.join(", ")})` : ""}`}
+        aria-label={`Toon ${where} in de tuin`}
+      >
+        <i className="fa-solid fa-location-dot" aria-hidden="true" />
+        <span>{where}</span>
+      </button>
+    );
+  };
+
+  const renderTask = (item: TodoItem) => {
+    const linked = (item.elementIds ?? []).filter((id) => fieldName.has(id));
+    const prio = item.priority ?? "normal";
+    // Alleen melden als iemand anders de taak heeft toegevoegd.
+    const author =
+      item.createdBy && item.createdBy !== currentUserId ? userNames[item.createdBy] : undefined;
+    return (
+      <article key={item.id} data-flip={item.id} className={`bood-card task-card${item.done ? " is-done" : ""}`}>
+        <button
+          type="button"
+          className="bood-check"
+          onClick={() => onUpdate(item.id, { done: !item.done })}
+          title={item.done ? "Terugzetten naar open" : "Afvinken"}
+          aria-pressed={item.done}
+          aria-label={`${item.title} ${item.done ? "terugzetten naar open" : "afvinken"}`}
+        >
+          <i className="fa-solid fa-check" aria-hidden="true" />
+        </button>
+        <div className="task-body">
+          <button
+            type="button"
+            className="bood-main task-main"
+            onClick={() => startEdit(item)}
+            aria-label={`${item.title} bewerken`}
+          >
+            <span className="task-title">{item.title}</span>
+            {item.note && <span className="task-note">{item.note}</span>}
+          </button>
+          {(linked.length > 0 || author) && (
+            <div className="task-meta">
+              {linked.map(renderPlace)}
+              {author && <span>Toegevoegd door {author}</span>}
+            </div>
+          )}
+        </div>
+        {!item.done && prio !== "normal" && (
+          <span className={`task-prio task-prio-${prio}`}>
+            <i className={`fa-solid ${prio === "high" ? "fa-arrow-up" : "fa-arrow-down"}`} aria-hidden="true" />
+            {prio === "high" ? "Hoog" : "Laag"}
+          </span>
+        )}
+      </article>
+    );
   };
 
   return (
@@ -214,16 +334,16 @@ export function TodoListView({
             </div>
             <div className="shop-form-field shop-form-field-wide">
               <label>Prioriteit</label>
-              <div className="todo-fields" role="group" aria-label="Prioriteit">
+              <div className="task-segment" role="group" aria-label="Prioriteit">
                 {PRIORITIES.map((p) => (
                   <button
                     key={p.key}
                     type="button"
-                    className={`todo-field${priority === p.key ? " todo-field-active" : ""}`}
+                    className={`task-pick${priority === p.key ? " is-active" : ""}`}
                     onClick={() => setPriority(p.key)}
                     aria-pressed={priority === p.key}
                   >
-                    <i className={`fa-solid ${p.icon}`} /> {p.label}
+                    {p.label}
                   </button>
                 ))}
               </div>
@@ -231,21 +351,18 @@ export function TodoListView({
             {fields.length > 0 && (
               <div className="shop-form-field shop-form-field-wide">
                 <label>Bedden en velden (optioneel)</label>
-                <div className="todo-fields">
-                  {fields.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className={`todo-field${picked.includes(f.id) ? " todo-field-active" : ""}`}
-                      onClick={() => togglePicked(f.id)}
-                      aria-pressed={picked.includes(f.id)}
-                    >
-                      <i
-                        className={`fa-solid ${f.type === "bed" ? "fa-table-cells" : "fa-seedling"}`}
-                      />{" "}
-                      {f.label}
-                    </button>
+                <div className="task-fields">
+                  {fieldGroups.groups.map((g) => (
+                    <div key={g.key} className="task-field-group" role="group" aria-label={g.veld.label}>
+                      {renderPick(g.veld, true)}
+                      {g.beds.map((bed) => renderPick(bed))}
+                    </div>
                   ))}
+                  {fieldGroups.loose.length > 0 && (
+                    <div className="task-field-group" role="group" aria-label="Losse bedden">
+                      {fieldGroups.loose.map((bed) => renderPick(bed))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -253,6 +370,11 @@ export function TodoListView({
         </div>
 
         <div className="crop-modal-actions">
+          {editingId && (
+            <button type="button" className="btn-ghost shop-form-delete" onClick={askDelete}>
+              Verwijderen
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={closeForm}>
             Annuleren
           </button>
@@ -291,155 +413,46 @@ export function TodoListView({
         <div className="oogst-card oogst-empty">
           <i className="fa-solid fa-list-check" />
           <p>
-            Nog geen taken. Voeg hierboven toe wat er moet gebeuren in deze tuin.
+            {items.length > 0
+              ? "Geen taken gevonden met deze zoekterm of dit filter."
+              : "Nog geen taken. Voeg hierboven toe wat er moet gebeuren in deze tuin."}
           </p>
         </div>
       )}
 
-      <div className="todo-list" key={filter}>
-        {filtered.map((item, i) => {
-          const linked = (item.elementIds ?? []).filter((id) => fieldName.has(id));
-          const prio = PRIORITIES.find((p) => p.key === (item.priority ?? "normal")) ?? PRIORITIES[1];
-          const author = item.createdBy ? userNames[item.createdBy] : undefined;
-          return (
-            <article
-              key={item.id}
-              style={{ animationDelay: `${Math.min(i, 11) * 30}ms` }}
-              className={`todo-card todo-card-${prio.key}${item.done ? " is-done" : ""}`}
-            >
-              <button
-                type="button"
-                className={`todo-check${item.done ? " is-done" : ""}`}
-                onClick={() => onUpdate(item.id, { done: !item.done })}
-                title={item.done ? "Terugzetten naar open" : "Afvinken"}
-                aria-label={item.done ? "Terugzetten naar open" : "Afvinken"}
-                aria-pressed={item.done}
-              >
-                <i className="fa-solid fa-check" aria-hidden="true" />
-              </button>
-
-              <div className="todo-card-main">
-                <h3 className="todo-card-title">{item.title}</h3>
-                {item.note && <p className="todo-card-note">{item.note}</p>}
-                {(linked.length > 0 || author) && (
-                  <div className="todo-card-meta">
-                    {linked.map((id) => {
-                      const el = elementById.get(id);
-                      const label = fieldName.get(id) ?? "";
-                      const kind = el?.type === "veld" ? "Veld" : "Bed";
-                      const parentVeld =
-                        el && el.type === "bed"
-                          ? elements.find(
-                              (v) =>
-                                v.type === "veld" &&
-                                v.id !== el.id &&
-                                inspectorElementInVeld(el, v)
-                            )
-                          : undefined;
-                      const cropNames = Array.from(
-                        new Set(
-                          (el?.crops ?? [])
-                            .map((c) => cropNameById.get(c.cropId))
-                            .filter((name): name is string => !!name)
-                        )
-                      );
-                      const shownCrops = cropNames.filter(
-                        (name) => name.toLowerCase() !== label.toLowerCase()
-                      );
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          className="todo-place"
-                          onClick={() => onLocateElement(id)}
-                          aria-label={`Ga naar ${kind.toLowerCase()} ${label}${
-                            parentVeld ? ` in veld ${parentVeld.label}` : ""
-                          }${cropNames.length > 0 ? `, gewas ${cropNames.join(", ")}` : ""}`}
-                          title={`Ga naar ${kind.toLowerCase()} ${label}${
-                            parentVeld ? ` in veld ${parentVeld.label}` : ""
-                          }${cropNames.length > 0 ? ` (${cropNames.join(", ")})` : ""} in de tuin`}
-                        >
-                          <i
-                            className={`fa-solid ${
-                              el?.type === "veld" ? "fa-border-all" : "fa-location-dot"
-                            } todo-place-pin`}
-                            aria-hidden="true"
-                          />
-                          <span className="todo-place-name">{label}</span>
-                          {parentVeld && (
-                            <span className="todo-place-field">in {parentVeld.label}</span>
-                          )}
-                          {shownCrops.length > 0 && (
-                            <span className="todo-place-crop">
-                              <i className="fa-solid fa-seedling" aria-hidden="true" />
-                              {shownCrops.join(", ")}
-                            </span>
-                          )}
-                          <i className="fa-solid fa-chevron-right todo-place-go" aria-hidden="true" />
-                        </button>
-                      );
-                    })}
-                    {author && (
-                      <span
-                        className={`shop-card-assignee${
-                          item.createdBy === currentUserId ? " is-self" : ""
-                        }`}
-                        title={
-                          item.createdBy === currentUserId
-                            ? `Door jou (${author})`
-                            : `Aangemaakt door ${author}`
-                        }
-                      >
-                        <span className="shop-card-assignee-avatar" aria-hidden="true">
-                          {(author.trim()[0] ?? "?").toUpperCase()}
-                        </span>
-                        <span className="shop-card-assignee-name">
-                          <span className="shop-card-assignee-label">van</span>
-                          <strong>
-                            {item.createdBy === currentUserId ? "jou" : author}
-                          </strong>
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="todo-card-side">
-                {item.done ? (
-                  <span className="todo-done-tag">
-                    <i className="fa-solid fa-check" aria-hidden="true" /> Afgevinkt
-                  </span>
-                ) : (
-                  <span className={`todo-prio todo-prio-${prio.key}`}>
-                    <i className={`fa-solid ${prio.icon}`} aria-hidden="true" /> {prio.label}
-                  </span>
-                )}
-                <div className="todo-card-actions">
-                  <button
-                    type="button"
-                    className="todo-card-action"
-                    onClick={() => startEdit(item)}
-                    title="Bewerken"
-                    aria-label="Taak bewerken"
-                  >
-                    <i className="fa-solid fa-pen" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="todo-card-action todo-card-action-danger"
-                    onClick={() => onRemove(item.id)}
-                    title="Verwijderen"
-                    aria-label="Taak verwijderen"
-                  >
-                    <i className="fa-solid fa-trash" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </article>
-          );
-        })}
+      {/* Eén array voor beide groepen, zodat een taak bij het afvinken
+          vloeiend naar zijn nieuwe plek schuift. */}
+      <div className="task-list" ref={listRef}>
+        {[
+          ...openItems.map(renderTask),
+          doneItems.length > 0 && (
+            <h2 key="done-head" data-flip="done-head" className="bood-group">
+              Afgevinkt
+            </h2>
+          ),
+          ...doneItems.map(renderTask),
+        ]}
       </div>
+
+      <ConfirmModal
+        open={pendingDelete !== null}
+        title="Taak verwijderen?"
+        message={
+          pendingDelete ? (
+            <>
+              Weet je zeker dat je <strong>{pendingDelete.title}</strong> wilt verwijderen? Dit kan niet
+              ongedaan worden gemaakt.
+            </>
+          ) : (
+            ""
+          )
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) onRemove(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }
