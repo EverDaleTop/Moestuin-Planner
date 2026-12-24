@@ -170,7 +170,7 @@ export function CustomScrollbars() {
     const key = next
       .map(
         (b) =>
-          `${b.id}:${Math.round(b.top)}:${Math.round(b.height)}:${Math.round(b.thumbHeight)}:${Math.round(b.thumbTop)}`,
+          `${b.id}:${Math.round(b.top)}:${Math.round(b.right)}:${Math.round(b.height)}:${Math.round(b.thumbHeight)}:${Math.round(b.thumbTop)}`,
       )
       .join("|");
     if (key === lastKey.current) return;

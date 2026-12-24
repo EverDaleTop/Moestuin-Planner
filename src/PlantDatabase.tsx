@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import type { Crop } from "./types";
-import type { Theme } from "./useTheme";
-import { ThemeToggle } from "./ThemeToggle";
 import { CropGlyph } from "./CropIconPicker";
 import { cropLabel } from "./cropIcons";
-import { seasonLabel } from "./sowing";
+import { harvestWindowOf, seasonLabel, sowWindowOf, windowText } from "./sowing";
 import { useCollapseForm } from "./useCollapseForm";
 import { CropFormModal } from "./CropFormModal";
 import { ConfirmModal } from "./ConfirmModal";
+
+const metres = (v: number) => v.toLocaleString("nl-NL", { maximumFractionDigits: 2 });
 
 export function PlantCatalog({
   catalog,
@@ -49,6 +49,10 @@ export function PlantCatalog({
     setEditCrop(crop);
     sheet.openForm();
   };
+  const askDelete = () => {
+    setPendingDelete(editCrop);
+    sheet.closeForm();
+  };
   const save = (data: Omit<Crop, "id">) => {
     if (editCrop) onUpdate(editCrop.id, data);
     else onAdd(data);
@@ -56,97 +60,105 @@ export function PlantCatalog({
   };
 
   return (
-    <>
-      <div className="pd-head">
+    <div className="oogst-wrap">
+      <div className="oogst-head">
         <div>
-          <h1 className="cal-title">Gewassen</h1>
-          <p className="pd-sub">De gewassenlijst van deze tuin — zaaiperiodes en oogstmomenten.</p>
+          <h1 className="oogst-title">Gewassen</h1>
+          <p className="oogst-sub">Alles wat je in deze tuin kunt planten. Klik op een gewas om het aan te passen.</p>
         </div>
-      </div>
-
-      <div className="pd-toolbar">
-        <input
-          className="cal-search pd-search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Zoek gewas…"
-          aria-label="Zoek gewas"
-        />
-        <button className="btn-primary" onClick={openNew}>
-          <i className="fa-solid fa-plus" /> Nieuw gewas
+        <button className="oogst-add" onClick={openNew}>
+          + Gewas toevoegen
         </button>
       </div>
+
+      <label className="oogst-search-label">
+        <i className="fa-solid fa-magnifying-glass" />
+        <input
+          className="oogst-search-input"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={`Zoek in ${catalog.length} gewassen…`}
+          aria-label="Zoek gewas"
+        />
+      </label>
 
       <CropFormModal
         mounted={sheet.mounted}
         open={sheet.open}
         crop={editCrop}
         onClose={sheet.closeForm}
+        onDelete={askDelete}
         onSave={save}
       />
 
-      <section className="cal-panel">
-        <div className="cal-panel-head">
-          <h3 className="cal-h">
-            Gewassen
-            <span className="cal-n">{filtered.length}</span>
-          </h3>
-        </div>
-        <div className="pd-rows">
-        {filtered.length === 0 && (
-          <p className="gl-empty">
-            Geen gewassen gevonden. Voeg een nieuw gewas toe om te beginnen.
+      {filtered.length === 0 ? (
+        <div className="oogst-card oogst-empty">
+          <i className="fa-solid fa-seedling" />
+          <p>
+            {catalog.length > 0
+              ? "Geen gewassen gevonden met deze zoekterm."
+              : "Nog geen gewassen. Voeg hierboven je eerste gewas toe."}
           </p>
-        )}
-        {filtered.map((c) => (
-          <article key={c.id} className="pd-card">
-            <div className="pd-card-view">
-              <span className="pd-card-icon">
-                <CropGlyph
-                  iconKey={c.icon}
-                  cropName={c.name}
-                  label={c.name}
-                  className="crop-icon pd-icon"
-                  color={c.color}
-                />
-              </span>
-              <div className="pd-card-main">
-                <div className="pd-card-title">{cropLabel(c)}</div>
-                <div className="pd-card-meta">
-                  rij {c.rowSpacing.toFixed(2)} m · plant {c.plantSpacing.toFixed(2)} m
-                  {seasonLabel(c) ? ` · ${seasonLabel(c)}` : ""}
-                </div>
-              </div>
-              <div className="pd-card-actions">
-                <button
-                  onClick={() => openEdit(c)}
-                  title={`Bewerken: ${cropLabel(c)}`}
-                  aria-label={`Bewerken: ${cropLabel(c)}`}
-                >
-                  <i className="fa-solid fa-pen" />
-                </button>
-                <button
-                  className="btn-danger"
-                  onClick={() => setPendingDelete(c)}
-                  title="Gewas verwijderen"
-                  aria-label={`Gewas verwijderen: ${cropLabel(c)}`}
-                >
-                  <i className="fa-solid fa-trash" />
-                </button>
-              </div>
-            </div>
-          </article>
-        ))}
         </div>
-      </section>
+      ) : (
+        <div className="hv-panel hv-table-panel">
+          <table className="hv-table crop-table">
+            <thead>
+              <tr>
+                <th scope="col">Gewas</th>
+                <th scope="col" className="hv-col-date">Zaaien</th>
+                <th scope="col" className="hv-col-date">Oogsten</th>
+                <th scope="col" className="hv-num hv-col-date">Rijafstand</th>
+                <th scope="col" className="hv-num hv-col-date">Plantafstand</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((c) => {
+                const sow = sowWindowOf(c);
+                const harvest = harvestWindowOf(c);
+                return (
+                  <tr
+                    key={c.id}
+                    className="hv-row"
+                    onClick={(e) => {
+                      if (!(e.target as HTMLElement).closest("button")) openEdit(c);
+                    }}
+                  >
+                    <td>
+                      <div className="hv-name">
+                        <CropGlyph iconKey={c.icon} cropName={c.name} color={c.color} />
+                        <div className="hv-name-text">
+                          <button
+                            type="button"
+                            className="hv-name-btn"
+                            onClick={() => openEdit(c)}
+                            aria-label={`${cropLabel(c)} bewerken`}
+                          >
+                            {cropLabel(c)}
+                          </button>
+                          <span className="hv-name-date">{seasonLabel(c) ?? "Geen zaaiperiode"}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hv-col-date">{sow ? windowText(sow) : "–"}</td>
+                    <td className="hv-col-date">{harvest ? windowText(harvest) : "–"}</td>
+                    <td className="hv-num hv-col-date">{metres(c.rowSpacing)} m</td>
+                    <td className="hv-num hv-col-date">{metres(c.plantSpacing)} m</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <ConfirmModal
         open={pendingDelete !== null}
         title="Gewas verwijderen?"
         message={
           pendingDelete ? (
             <>
-              Weet je zeker dat je <strong>{cropLabel(pendingDelete)}</strong> uit de database wilt
-              verwijderen? Dit kan niet ongedaan worden gemaakt.
+              Weet je zeker dat je <strong>{cropLabel(pendingDelete)}</strong> uit de gewassenlijst
+              wilt verwijderen? Dit kan niet ongedaan worden gemaakt.
             </>
           ) : (
             ""
@@ -157,49 +169,6 @@ export function PlantCatalog({
           if (pendingDelete) onDelete(pendingDelete.id);
           setPendingDelete(null);
         }}
-      />
-    </>
-  );
-}
-
-export function PlantDatabase({
-  catalog,
-  theme,
-  onToggleTheme,
-  onBack,
-  onAdd,
-  onUpdate,
-  onDelete,
-}: {
-  catalog: Crop[];
-  theme: Theme;
-  onToggleTheme: () => void;
-  onBack: () => void;
-  onAdd: (crop: Omit<Crop, "id">) => void;
-  onUpdate: (cropId: string, patch: Partial<Crop>) => void;
-  onDelete: (cropId: string) => void;
-}) {
-  return (
-    <div className="cal-page pd-page">
-      <div className="pd-head">
-        <div>
-          <h1 className="cal-title">Gewassen</h1>
-          <p className="pd-sub">De gewassenlijst van deze tuin — zaaiperiodes en oogstmomenten.</p>
-        </div>
-        <div className="pd-head-actions">
-          <span className="pd-count-pill">{catalog.length} gewassen</span>
-          <button className="btn-ghost" onClick={onBack}>
-            <i className="fa-solid fa-arrow-left" /> Tuinen
-          </button>
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-        </div>
-      </div>
-
-      <PlantCatalog
-        catalog={catalog}
-        onAdd={onAdd}
-        onUpdate={onUpdate}
-        onDelete={onDelete}
       />
     </div>
   );

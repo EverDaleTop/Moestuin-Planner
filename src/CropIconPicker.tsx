@@ -34,7 +34,7 @@ export function CropGlyph({
       aria-hidden={label ? undefined : "true"}
     >
       {src ? (
-        <img src={src} alt="" aria-hidden="true" draggable={false} />
+        <img src={src} alt="" aria-hidden="true" draggable={false} decoding="sync" />
       ) : (
         emoji
       )}

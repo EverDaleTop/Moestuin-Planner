@@ -1,0 +1,318 @@
+/* Inspector: het zijpaneel in de tuineditor (op mobiel een bottom-sheet).
+   Zelfde taal als Instellingen (.gs-*): grote groene koppen, velden van 48px
+   en rustige rijen. Basis en positie staan in App.css; `aside.insp`
+   wint daar in specificiteit, ongeacht de laadvolgorde. */
+
+aside.insp {
+  --insp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --insp-pad: 20px;
+  border-radius: var(--radius-l);
+  padding: 0 var(--insp-pad) 20px;
+  overflow-x: hidden; /* tijdens het inschuiven niet zijwaarts scrollen */
+}
+@media (max-width: 768px) {
+  aside.insp {
+    --insp-pad: 18px;
+    border-radius: 24px;
+    --insp-top: 34px; /* hoogte van de greep */
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Kopie van de vorige inhoud die bij een wissel wegschuift (useViewSwap). */
+.insp-ghost {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100%;
+  z-index: 5;
+  padding: 0 var(--insp-pad);
+  overflow: hidden;
+  pointer-events: none;
+}
+aside.insp .insp-ghost * {
+  animation: none !important;
+}
+aside.insp .insp-ghost .insp-head,
+aside.insp .insp-ghost h4.insp-list-title {
+  background: transparent;
+}
+
+/* ---------- Kop ---------- */
+aside.insp .insp-head,
+aside.insp h4.insp-list-title {
+  position: sticky;
+  top: var(--insp-top, 0px);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 76px;
+  margin: 0 calc(-1 * var(--insp-pad));
+  padding: 14px var(--insp-pad) 12px;
+  border: 0;
+  background: var(--surface);
+}
+aside.insp .insp-title {
+  flex: 1;
+  gap: 2px;
+}
+aside.insp .insp-kind,
+aside.insp h4.insp-list-title {
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--primary);
+}
+aside.insp .insp-kind {
+  overflow: hidden;
+  padding-bottom: 2px;
+  font-size: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+aside.insp .insp-size {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+aside.insp .insp-back {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--ink);
+}
+aside.insp .insp-back:hover:not(:disabled) {
+  background: var(--sow-tint);
+  color: var(--primary);
+}
+aside.insp .insp-back.insp-remove {
+  color: var(--danger);
+}
+aside.insp .insp-back.insp-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+}
+[data-theme="dark"] aside.insp .insp-back.insp-remove {
+  color: color-mix(in srgb, var(--danger) 62%, white);
+}
+aside.insp .insp-back i {
+  transition: transform 0.25s var(--insp-ease);
+}
+
+/* ---------- Velden ---------- */
+aside.insp .inp-field {
+  margin-bottom: 16px;
+}
+aside.insp .inp-field > span,
+aside.insp .nudge-label {
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+aside.insp .inp-field > input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 16px;
+}
+aside.insp .inp-field > input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--sow-tint);
+  outline: none;
+}
+aside.insp .insp-hint {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ---------- Secties ---------- */
+aside.insp .insp-group {
+  margin-top: 24px;
+}
+aside.insp .insp-list-title + .insp-group {
+  margin-top: 0;
+}
+aside.insp .insp-group h4,
+aside.insp .crop-sec h5 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--primary);
+}
+aside.insp .crop-sec h5 {
+  margin-bottom: 12px;
+}
+aside.insp .insp-list-count {
+  font-size: 13px;
+}
+
+/* ---------- Rijen ---------- */
+aside.insp .insp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px;
+}
+aside.insp .insp-row {
+  flex: none;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+}
+aside.insp .insp-row:hover:not(:disabled) {
+  background: var(--bg);
+}
+aside.insp .insp-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+aside.insp .insp-row-main .insp-row-title {
+  flex: none;
+}
+aside.insp .insp-row-meta {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+aside.insp .insp-row-chevron {
+  transition: transform 0.25s var(--insp-ease), color 0.15s ease;
+}
+/* vlakje in de kleur van het element, zoals het op het canvas ligt */
+aside.insp .insp-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--insp-color, var(--primary)) 28%, var(--surface));
+  color: var(--ink);
+  font-size: 15px;
+}
+aside.insp .insp-avatar .crop-icon {
+  width: 30px;
+  height: 30px;
+  font-size: 25px;
+}
+
+/* ---------- Gewas ---------- */
+aside.insp .crop-card-view {
+  gap: 24px;
+  margin: 0;
+}
+aside.insp .crop-card-head .crop-select,
+aside.insp .crop-card-head .catdd-trigger {
+  width: 100%;
+  max-width: none;
+}
+aside.insp .crop-card-head .catdd-trigger {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+aside.insp .crop-sec,
+aside.insp .crop-card-foot {
+  padding: 0;
+  border: 0;
+}
+aside.insp .crop-card-foot .btn-block {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+aside.insp .insp-row:focus-visible,
+aside.insp .insp-back:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Werkbalk schuift opzij als het open paneel er anders overheen valt. */
+@media (min-width: 1060px) {
+  .ge-bottom-toolbar {
+    transition: left 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ge-body:has(.insp:not(.sheet-shut)) .ge-bottom-toolbar {
+    left: min(50%, calc(100% - 676px));
+  }
+}
+
+/* ---------- Beweging ---------- */
+/* Alles beweegt horizontaal: dieper komt van rechts, terug van links. Op
+   hetzelfde niveau is er geen richting en vervaagt de inhoud alleen. */
+@keyframes insp-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--insp-x, 0));
+  }
+}
+
+aside.insp .insp-view {
+  animation: none;
+}
+/* De kopbalk zelf blijft staan. De korte vertraging laat de oude inhoud eerst
+   weg zijn, zodat teksten niet door elkaar schemeren. */
+aside.insp .insp-view > :not(.insp-head, .insp-list-title),
+aside.insp .insp-view > .insp-head > *,
+aside.insp .insp-view > .insp-list-title > * {
+  animation: insp-in 0.3s var(--insp-ease) 80ms backwards;
+}
+aside.insp .insp-view.is-forward {
+  --insp-x: 20px;
+}
+aside.insp .insp-view.is-back {
+  --insp-x: -20px;
+}
+aside.insp .insp-rail::before {
+  transition: height 0.25s var(--insp-ease), background-color 0.15s ease;
+}
+aside.insp .insp-rail:hover::before,
+aside.insp .insp-rail:focus-visible::before {
+  height: 88px;
+  background: var(--primary);
+}
+aside.insp .insp-rail:focus-visible {
+  outline: none;
+}
+
+@media (hover: hover) {
+  aside.insp .insp-back:not(.insp-remove):hover i {
+    transform: translateX(-2px);
+  }
+  aside.insp .insp-row:hover .insp-row-chevron {
+    transform: translateX(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  aside.insp .insp-view * {
+    animation: none !important;
+  }
+  aside.insp,
+  aside.insp *,
+  aside.insp .insp-rail::before {
+    transition-duration: 0.01ms !important;
+  }
+}

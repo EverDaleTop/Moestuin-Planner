@@ -9,7 +9,12 @@ await build({
   outfile: "build/server.cjs",
   sourcemap: true,
   logLevel: "info",
-  // Laat npm-packages uit node_modules: die worden op de host gewoon
-  // geïnstalleerd. Alleen onze eigen servercode wordt gebundeld.
-  packages: "external",
+  // Alles meebundelen: op de host is geen shell, dus ook geen `npm ci`.
+  // Alleen Playwright (met eigen browser) kan niet mee; dat wordt lui geladen.
+  external: ["playwright"],
+  define: {
+    __BUILD_ID__: JSON.stringify(process.env.BUILD_ID || "lokaal"),
+    // In CommonJS bestaat import.meta niet; server/index.ts gebruikt daar __dirname.
+    "import.meta.url": "undefined",
+  },
 });

@@ -1,11 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Navbar } from "./Navbar";
 import { LogoMark } from "./Logo";
+import { PageLand } from "./PageLand";
 import { ThemeToggle } from "./ThemeToggle";
-import { useTheme } from "./useTheme";
+import type { Theme } from "./useTheme";
 import { LEGAL_INFO, LEGAL_UPDATED } from "./legal";
 import type { LegalPageKind } from "./legalRoutes";
 import "./App.css";
+import "./LegalPage.css";
 
 const PAGE_TITLES: Record<LegalPageKind, string> = {
   privacy: "Privacybeleid",
@@ -13,21 +15,189 @@ const PAGE_TITLES: Record<LegalPageKind, string> = {
   cookies: "Cookieverklaring",
 };
 
-const PAGE_EYEBROWS: Record<LegalPageKind, string> = {
+/** Korte namen voor de tabs, zodat ze ook op een telefoon naast elkaar passen. */
+const PAGE_TABS: Record<LegalPageKind, string> = {
   privacy: "Privacy",
   voorwaarden: "Voorwaarden",
   cookies: "Cookies",
 };
 
+const PAGE_PATHS: Record<LegalPageKind, string> = {
+  privacy: "/privacy",
+  voorwaarden: "/voorwaarden",
+  cookies: "/cookies",
+};
+
+/** Onderdelen per pagina: bron voor zowel de koppen als de inhoudsopgave. */
+const SECTIONS: Record<LegalPageKind, { id: string; title: string }[]> = {
+  privacy: [
+    { id: "verantwoordelijke", title: "Wie is verantwoordelijk?" },
+    { id: "gegevens", title: "Welke gegevens verwerken we?" },
+    { id: "doelen", title: "Waarvoor gebruiken we je gegevens?" },
+    { id: "bewaren", title: "Hoe lang bewaren we gegevens?" },
+    { id: "delen", title: "Met wie delen we gegevens?" },
+    { id: "opslag", title: "Cookies en lokale opslag" },
+    { id: "beveiliging", title: "Hoe beveiligen we je gegevens?" },
+    { id: "rechten", title: "Jouw rechten" },
+    { id: "kinderen", title: "Kinderen" },
+    { id: "wijzigingen", title: "Wijzigingen" },
+  ],
+  voorwaarden: [
+    { id: "dienst", title: "De dienst" },
+    { id: "account", title: "Je account" },
+    { id: "gebruik", title: "Toegestaan gebruik" },
+    { id: "inhoud", title: "Inhoud die je zelf plaatst" },
+    { id: "tuinen-delen", title: "Tuinen delen" },
+    { id: "beschikbaarheid", title: "Beschikbaarheid en onderhoud" },
+    { id: "eigendom", title: "Intellectueel eigendom" },
+    { id: "aansprakelijkheid", title: "Aansprakelijkheid" },
+    { id: "stoppen", title: "Beëindiging" },
+    { id: "wijzigingen", title: "Wijzigingen" },
+    { id: "recht", title: "Toepasselijk recht" },
+  ],
+  cookies: [
+    { id: "geen-tracking", title: "Geen advertenties of statistieken" },
+    { id: "lokale-opslag", title: "Wat we lokaal opslaan" },
+    { id: "google-en-webshops", title: "Google en webshops" },
+    { id: "opruimen", title: "Zelf opruimen" },
+    { id: "meer-informatie", title: "Meer informatie" },
+  ],
+};
+
+/** De hoofdpunten bovenaan elke pagina. */
+const SUMMARIES: Record<LegalPageKind, { lead: string; text: string }[]> = {
+  privacy: [
+    { lead: "Geen advertenties", text: "We verkopen je gegevens niet en volgen je niet." },
+    { lead: "Alleen wat nodig is", text: "Je account en wat je zelf in je tuinen invoert." },
+    { lead: "Google is een keuze", text: "Pas als je op de Google-knop klikt, krijgt Google gegevens." },
+    { lead: "Zelf verwijderen", text: "Je wist je account en je eigen tuinen via je profiel." },
+  ],
+  voorwaarden: [
+    { lead: "Gratis te gebruiken", text: "Oogstplan kost op dit moment niets." },
+    { lead: "Jouw gegevens blijven van jou", text: "Wij slaan ze alleen op en tonen ze aan wie jij kiest." },
+    { lead: "Delen is samen bewerken", text: "Deelnemers kunnen alles in een gedeelde tuin wijzigen." },
+    { lead: "Stoppen kan altijd", text: "Je verwijdert je account zelf via je profiel." },
+  ],
+  cookies: [
+    { lead: "Geen eigen cookies", text: "En ook geen advertenties, tracking of statistieken." },
+    { lead: "Google na een klik", text: "Alleen inloggen met Google plaatst een cookie." },
+    { lead: "Wel lokale opslag", text: "Zo blijf je ingelogd en opent de app snel." },
+    { lead: "Uitloggen ruimt op", text: "Je sessie, tuinen en foto's verdwijnen uit de browser." },
+  ],
+};
+
+/** Alles wat de app in de browser bewaart. */
+const STORAGE_ROWS: { name: string; keys: string; purpose: string; kept: string }[] = [
+  {
+    name: "Inlogsessie",
+    keys: "mp_token",
+    purpose: "Je ingelogd houden.",
+    kept: "Tot je uitlogt. De sessie zelf is maximaal 30 dagen geldig.",
+  },
+  {
+    name: "Kopie van je tuinen",
+    keys: "mp_gardens_cache_v1",
+    purpose: "Je tuinen sneller tonen, inclusief uitgaven en inkomsten.",
+    kept: "Tot je uitlogt.*",
+  },
+  {
+    name: "Productfoto's",
+    keys: "oogstplan-photos (IndexedDB)",
+    purpose: "Maximaal 200 verkleinde foto's uit je boodschappenlijst.",
+    kept: "Tot je uitlogt of de opslag vol is.*",
+  },
+  {
+    name: "App-bestanden",
+    keys: "oogstplan-v1 (Cache Storage)",
+    purpose: "De app sneller en zonder internet openen. Bevat geen account- of tuingegevens.",
+    kept: "Tot een nieuwe versie of tot je je browsergegevens wist.",
+  },
+  {
+    name: "Geopend scherm",
+    keys: "mp_last_garden",
+    purpose: "Terugkeren naar de tuin die open stond.",
+    kept: "Tot je teruggaat naar je tuinen of uitlogt.",
+  },
+  {
+    name: "Weergave",
+    keys: "mp-theme, mp_editor_tab, mp_snap",
+    purpose: "Het thema, de laatste editor-tab en je rastervoorkeur onthouden.",
+    kept: "Tot je je browsergegevens wist.",
+  },
+  {
+    name: "Meldingen",
+    keys: "mp_notify_*, mp_notified_*",
+    purpose: "Je meldingsinstellingen en al getoonde meldingen per tuin.",
+    kept: "Tot je je browsergegevens wist.",
+  },
+];
+
+function Section({ page, n, children }: { page: LegalPageKind; n: number; children: ReactNode }) {
+  const { id, title } = SECTIONS[page][n - 1];
+  return (
+    <section className="legal-section" id={id} aria-labelledby={`${id}-kop`}>
+      <h2 id={`${id}-kop`}>
+        <span className="legal-num">{n}.</span> {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Het onderdeel dat nu bovenaan in beeld staat. */
+function useActiveSection(page: LegalPageKind): string {
+  const [active, setActive] = useState(SECTIONS[page][0].id);
+  useEffect(() => {
+    const update = () => {
+      const sections = SECTIONS[page];
+      const root = document.documentElement;
+      let current = sections[0].id;
+      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= root.scrollHeight - 4) {
+        current = sections[sections.length - 1].id;
+      } else {
+        for (const { id } of sections) {
+          const el = document.getElementById(id);
+          if (el && el.getBoundingClientRect().top <= 140) current = id;
+        }
+      }
+      setActive(current);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [page]);
+  return active;
+}
+
+function TocLinks({ page, active, onPick }: { page: LegalPageKind; active?: string; onPick?: () => void }) {
+  return (
+    <ol className="legal-toc-list">
+      {SECTIONS[page].map(({ id, title }) => (
+        <li key={id}>
+          <a href={`#${id}`} aria-current={active === id ? "location" : undefined} onClick={onPick}>
+            {title}
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function ContactBlock() {
   return (
-    <div className="legal-contact">
-      <h3>Contact</h3>
-      <p>
-        Vragen over dit document of over je gegevens? Mail naar{" "}
-        <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>.
-      </p>
-    </div>
+    <section className="legal-contact" aria-labelledby="vraag-kop">
+      <div>
+        <h2 id="vraag-kop">Nog een vraag?</h2>
+        <p>Mail ons over dit document of over je gegevens.</p>
+      </div>
+      <a className="legal-mail" href={`mailto:${LEGAL_INFO.email}`}>
+        {LEGAL_INFO.email}
+      </a>
+    </section>
   );
 }
 
@@ -40,50 +210,63 @@ function PrivacyContent() {
         welke gegevens dat zijn, waarom we ze gebruiken en welke rechten je hebt.
       </p>
 
-      <section className="legal-section">
-        <h2>1. Wie is verantwoordelijk?</h2>
+      <Section page="privacy" n={1}>
         <p>
           Oogstplan wordt aangeboden door de beheerder van deze website. Wij zijn
           verwerkingsverantwoordelijke voor de gegevens die via deze site worden
           verwerkt. Vragen of verzoeken kun je sturen naar{" "}
           <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>2. Welke gegevens verwerken we?</h2>
+      <Section page="privacy" n={2}>
 
         <h3>Accountgegevens</h3>
         <ul className="legal-list">
           <li>
             <strong>Gebruikersnaam en wachtwoord.</strong> Je wachtwoord bewaren
-            we nooit leesbaar; het wordt versleuteld opgeslagen met bcrypt.
+            we nooit leesbaar, alleen als hash (bcrypt).
           </li>
           <li>
-            <strong>E-mailadres, naam en profielfoto.</strong> Alleen als je met
-            Google inlogt, ontvangen we die gegevens van Google. Je e-mailadres
-            gebruiken we dan om je account te herkennen.
+            <strong>Gegevens van Google.</strong> Alleen als je met Google
+            inlogt, ontvangen en bewaren we je e-mailadres, naam, de link naar
+            je profielfoto en je Google-accountnummer. Daarmee herkennen we je
+            account. Bij een nieuw account wordt je Google-naam je
+            gebruikersnaam; die kun je in je profiel wijzigen.
           </li>
           <li>
-            <strong>Accountgegevens en sessies.</strong> Een uniek
-            accountnummer, aanmaakdatum en technische sessietokens.
+            <strong>Account en sessies.</strong> Een uniek accountnummer, de
+            datum waarop je account is gemaakt en technische sessietokens.
           </li>
         </ul>
 
         <h3>Tuingegevens</h3>
         <p>
           Alles wat je zelf invoert: tuinnamen, bedden, gewassen, zaai- en
-          oogstmomenten, taken, notities, boodschappenlijsten en uitgaven of
-          inkomsten. Uitgaven kunnen financiële informatie bevatten; deel die
-          alleen met mensen die je vertrouwt.
+          oogstmomenten, taken, notities, boodschappen met productlinks, prijzen
+          en foto&apos;s, en uitgaven of inkomsten. We bewaren ook aan welke
+          deelnemer een boodschap, uitgave of inkomst is toegewezen.
         </p>
 
         <h3>Gegevens over samenwerking</h3>
-        <p>
-          Als je een tuin deelt, bewaren we wie toegang heeft en gebruiken we
-          uitnodigingslinks. Andere deelnemers kunnen je gebruikersnaam en je
-          wijzigingen in de gedeelde tuin zien.
-        </p>
+        <ul className="legal-list">
+          <li>
+            <strong>Deelnemers van een gedeelde tuin</strong> zien je
+            gebruikersnaam en alles wat in die tuin staat, ook de uitgaven en
+            inkomsten. Heb je de tuin open, dan zien ze ook dat je online bent,
+            waar je muis staat en wat je hebt geselecteerd.
+          </li>
+          <li>
+            <strong>Iedereen met de uitnodigingslink</strong> kan zonder in te
+            loggen de naam van de tuin en de gebruikersnaam van de eigenaar zien.
+          </li>
+          <li>
+            <strong>Andere ingelogde gebruikers</strong> kunnen je account
+            opzoeken met (een deel van) je gebruikersnaam of
+            e-mailadres. Ze krijgen alleen je gebruikersnaam en accountnummer te
+            zien, niet je e-mailadres.
+          </li>
+        </ul>
 
         <h3>Technische gegevens</h3>
         <ul className="legal-list">
@@ -94,31 +277,31 @@ function PrivacyContent() {
           </li>
           <li>
             Een online-status (wel of niet actief in een tuin) via een
-            realtime-verbinding, zolang je de editor open hebt.
+            realtime-verbinding, zolang je een tuin open hebt. Je muispositie en
+            online-status slaan we niet op.
           </li>
           <li>
-            Voorkeuren die lokaal in je browser worden bewaard, zoals thema en
-            de laatste tuin die je opende. Zie de{" "}
+            Gegevens die lokaal in je browser worden bewaard, zoals je
+            voorkeuren en een kopie van je tuinen. Zie de{" "}
             <a href="/cookies">cookieverklaring</a>.
           </li>
         </ul>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>3. Waarvoor gebruiken we je gegevens?</h2>
+      <Section page="privacy" n={3}>
         <ul className="legal-list">
           <li>
-            <strong>Om de dienst te leveren</strong> (account, tuinen, delen en
-            synchroniseren). Grondslag: uitvoering van de overeenkomst.
+            <strong>Om de dienst te leveren</strong> (account, tuinen, delen,
+            synchroniseren en productinformatie ophalen). Grondslag: uitvoering van de overeenkomst.
           </li>
           <li>
-            <strong>Om de dienst veilig en betrouwbaar te houden</strong>
+            <strong>Om de dienst veilig en betrouwbaar te houden</strong>{" "}
             (foutopsporing, misbruikpreventie, beveiliging). Grondslag:
             gerechtvaardigd belang.
           </li>
           <li>
-            <strong>Voor Google-login</strong>, als je daar zelf voor kiest.
-            Grondslag: jouw toestemming en de uitvoering van de overeenkomst.
+            <strong>Om je met Google te laten inloggen</strong>, als je daar
+            zelf voor kiest. Grondslag: uitvoering van de overeenkomst.
           </li>
           <li>
             <strong>Om aan de wet te voldoen</strong>, bijvoorbeeld bij een
@@ -130,86 +313,101 @@ function PrivacyContent() {
           We gebruiken je gegevens niet voor advertenties, profilering of
           geautomatiseerde besluitvorming met rechtsgevolgen.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>4. Hoe lang bewaren we gegevens?</h2>
+      <Section page="privacy" n={4}>
         <ul className="legal-list">
           <li>
-            Account- en tuingegevens bewaren we zolang je account bestaat. Na
-            verwijdering van je account verwijderen we deze gegevens, tenzij we
-            ze wettelijk nog moeten bewaren.
+            Account- en tuingegevens bewaren we zolang je account bestaat of
+            totdat je ze zelf verwijdert.
           </li>
           <li>
-            Sessies verlopen automatisch na 30 dagen of eerder als je uitlogt.
+            Sessies zijn maximaal 30 dagen geldig en eindigen eerder als je
+            uitlogt.
+          </li>
+          <li>
+            Productinformatie die we via een link ophalen, blijft maximaal 24
+            uur bruikbaar in het tijdelijke geheugen van de server. Wat je in je
+            tuin opslaat, blijft daar staan.
           </li>
           <li>
             Technische logbestanden bewaren we zo kort als nodig is voor
             beveiliging en foutopsporing.
           </li>
         </ul>
+        <h3>Je account verwijderen</h3>
         <p>
-          Je account verwijderen? Mail naar{" "}
-          <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>. We
-          handelen je verzoek binnen 30 dagen af.
+          Dat doe je zelf in de app, via je profiel. Daarmee verwijderen we je
+          account, je sessies en alle tuinen waarvan jij eigenaar bent, ook voor
+          de andere deelnemers. Wil je dat een gedeelde tuin blijft bestaan,
+          draag die dan eerst over aan een andere deelnemer.
         </p>
-      </section>
-
-      <section className="legal-section">
-        <h2>5. Met wie delen we gegevens?</h2>
         <p>
-          We verkopen je gegevens niet. We gebruiken alleen dienstverleners die
-          nodig zijn om Oogstplan te laten werken:
+          Wat je aan tuinen van anderen hebt toegevoegd, blijft daar staan.
+          De kopie van je tuinen in de browser waarin je je account verwijdert,
+          wissen we meteen. Lukt verwijderen niet, of wil je ook andere gegevens laten verwijderen?
+          Mail naar{" "}
+          <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>. We
+          reageren binnen een maand.
+        </p>
+      </Section>
+
+      <Section page="privacy" n={5}>
+        <p>
+          We verkopen je gegevens niet. Deze partijen kunnen gegevens ontvangen:
         </p>
         <ul className="legal-list">
           <li>
-            <strong>Supabase</strong> voor de database en, indien ingeschakeld,
-            authenticatie via Google.
+            <strong>Onze hostingpartij</strong>, waar de website, de server en
+            de database draaien.
           </li>
           <li>
-            <strong>Google</strong> als je met je Google-account inlogt. Google
-            verwerkt daarbij je inloggegevens volgens zijn eigen voorwaarden.
+            <strong>Google</strong>, alleen als je op “Doorgaan met Google”
+            klikt. Pas dan laden we de inlogknop van Google en ontvangt Google
+            je IP-adres en browsergegevens. Log je daarna in, dan controleren we
+            je inlogbewijs bij Google.
           </li>
           <li>
-            <strong>Onze hostingpartij</strong> voor hosting van de website en
-            de server.
+            <strong>Webshops en andere websites</strong> waarvan jij of een
+            deelnemer een link toevoegt. Onze server haalt de productinformatie
+            op; de website ziet daarbij onze server, niet jou. Productfoto&apos;s
+            laadt je browser wel rechtstreeks bij de website, ook als een andere
+            deelnemer ze heeft toegevoegd. Die website ziet dan je IP-adres.
+          </li>
+          <li>
+            <strong>Deelnemers</strong> aan tuinen die je deelt, zoals
+            beschreven bij{" "}
+            <a href="#gegevens">welke gegevens we verwerken</a>.
           </li>
         </ul>
         <p>
-          Deze partijen verwerken gegevens in onze opdracht of op basis van hun
-          eigen verantwoordelijkheid. Met verwerkers sluiten we waar nodig een
-          verwerkersovereenkomst.
+          Onze hostingpartij verwerkt gegevens in onze opdracht. Google en de
+          webshops zijn zelf verantwoordelijk voor wat zij met gegevens doen;
+          daarvoor gelden hun eigen privacyverklaringen. Zij kunnen gegevens
+          buiten de Europese Economische Ruimte verwerken.
         </p>
-        <p>
-          Google kan gegevens buiten de Europese Economische Ruimte verwerken.
-          Daarvoor gelden de waarborgen die Google daarvoor biedt, zoals
-          standaardcontractbepalingen of een adequaatheidsbesluit. Supabase
-          draait in de datacenterregio die voor dit project is ingesteld.
-        </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>6. Cookies en lokale opslag</h2>
+      <Section page="privacy" n={6}>
         <p>
-          Oogstplan gebruikt geen marketing- of analysediensten en plaatst geen
-          trackingcookies. We bewaren wel functionele gegevens in je browser,
-          zoals je sessie en je themavoorkeur. Meer details staan in de{" "}
+          Oogstplan gebruikt geen marketing- of analysediensten en plaatst zelf
+          geen cookies. We bewaren wel functionele gegevens in je browser, zoals
+          je sessie, je voorkeuren en een kopie van je tuinen. Kies je voor
+          inloggen met Google, dan plaatst Google wel een cookie. Meer details staan in de{" "}
           <a href="/cookies">cookieverklaring</a>.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>7. Hoe beveiligen we je gegevens?</h2>
+      <Section page="privacy" n={7}>
         <p>
           We gebruiken versleutelde verbindingen (TLS), hashen wachtwoorden met
           bcrypt en beveiligen sessies met willekeurige tokens. Toegang tot de
           database is beperkt tot de server. Ondanks deze maatregelen kan geen
           enkele dienst absolute veiligheid garanderen.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>8. Jouw rechten</h2>
+      <Section page="privacy" n={8}>
         <p>Je hebt het recht om:</p>
         <ul className="legal-list">
           <li>je gegevens in te zien en een kopie te ontvangen;</li>
@@ -220,9 +418,11 @@ function PrivacyContent() {
           <li>een gegeven toestemming weer in te trekken.</li>
         </ul>
         <p>
-          Stuur je verzoek naar{" "}
+          Je gebruikersnaam, wachtwoord en tuingegevens pas je zelf aan in de
+          app, en daar kun je ook je account verwijderen. Voor een kopie van je
+          gegevens en andere verzoeken mail je naar{" "}
           <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>. We
-          kunnen je vragen om je identiteit te bevestigen. Ben je het niet eens
+          reageren binnen een maand en kunnen je vragen om je identiteit te bevestigen. Ben je het niet eens
           met hoe we met je gegevens omgaan? Dan kun je een klacht indienen bij
           de{" "}
           <a
@@ -234,25 +434,23 @@ function PrivacyContent() {
           </a>
           .
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>9. Kinderen</h2>
+      <Section page="privacy" n={9}>
         <p>
           Oogstplan is niet gericht op kinderen onder de 16 jaar. Maak alleen
           een account aan als je 16 jaar of ouder bent, of als je ouders of
           verzorgers daarvoor toestemming hebben gegeven.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>10. Wijzigingen</h2>
+      <Section page="privacy" n={10}>
         <p>
           We kunnen dit beleid aanpassen als de dienst verandert. De actuele
           versie staat altijd op deze pagina, met de datum van de laatste
-          wijziging. Bij belangrijke wijzigingen laten we het je weten in de app.
+          wijziging.
         </p>
-      </section>
+      </Section>
 
       <ContactBlock />
     </>
@@ -268,8 +466,7 @@ function TermsContent() {
         door; ze zijn bewust kort gehouden.
       </p>
 
-      <section className="legal-section">
-        <h2>1. De dienst</h2>
+      <Section page="voorwaarden" n={1}>
         <p>
           {LEGAL_INFO.productName} is een online hulpmiddel om een moestuin te
           plannen, bij te houden en met anderen te delen. De dienst is op dit
@@ -282,10 +479,16 @@ function TermsContent() {
           informatie zelf; het resultaat van je tuin hangt af van veel factoren
           die wij niet kunnen beïnvloeden.
         </p>
-      </section>
+        <p>
+          Plak je een link naar een product of zadenpagina, dan halen we
+          gegevens zoals naam, prijs, foto en zaaitijd automatisch op. Die komen
+          van de website zelf en kunnen onjuist of verouderd zijn. Controleer ze
+          voordat je ze opslaat of iets koopt. We zijn niet verbonden aan deze
+          webshops.
+        </p>
+      </Section>
 
-      <section className="legal-section">
-        <h2>2. Je account</h2>
+      <Section page="voorwaarden" n={2}>
         <ul className="legal-list">
           <li>
             Geef bij registratie juiste gegevens op en houd je gegevens actueel.
@@ -304,10 +507,9 @@ function TermsContent() {
             daarvoor de deel- en uitnodigingsfunctie.
           </li>
         </ul>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>3. Toegestaan gebruik</h2>
+      <Section page="voorwaarden" n={3}>
         <p>Het is niet toegestaan om:</p>
         <ul className="legal-list">
           <li>
@@ -333,10 +535,9 @@ function TermsContent() {
         <p>
           Bij misbruik kunnen we je account tijdelijk of definitief blokkeren.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>4. Inhoud die je zelf plaatst</h2>
+      <Section page="voorwaarden" n={4}>
         <p>
           Je blijft eigenaar van de gegevens die je invoert, zoals tuinen,
           gewassen, notities en uitgaven. Je geeft ons alleen de toestemming die
@@ -347,20 +548,25 @@ function TermsContent() {
           Je bent zelf verantwoordelijk voor de inhoud die je deelt en voor het
           verwijderen van gegevens die je niet meer wilt bewaren.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>5. Tuinen delen</h2>
+      <Section page="voorwaarden" n={5}>
         <p>
-          Met een uitnodigingslink geef je iemand toegang tot een tuin. Deel die
-          link alleen met mensen die je vertrouwt. Je kunt toegang op elk moment
-          intrekken via de deelinstellingen. Wat iemand al heeft gezien of
-          gekopieerd, kunnen wij niet terugdraaien.
+          Met een uitnodigingslink kan iedereen die een account heeft, deelnemen
+          aan je tuin. Deel de link dus alleen met mensen die je vertrouwt.
+          Deelnemers kunnen alles in de tuin zien, wijzigen en verwijderen, ook
+          de uitgaven en inkomsten.
         </p>
-      </section>
+        <p>
+          Alleen de eigenaar kan de link vernieuwen of uitschakelen, deelnemers
+          verwijderen, de tuin overdragen en de tuin verwijderen. Een nieuwe of
+          uitgeschakelde link haalt bestaande deelnemers niet weg; dat doe je
+          apart in de tuininstellingen. Wat iemand al heeft gezien of gekopieerd,
+          kunnen wij niet terugdraaien.
+        </p>
+      </Section>
 
-      <section className="legal-section">
-        <h2>6. Beschikbaarheid en onderhoud</h2>
+      <Section page="voorwaarden" n={6}>
         <p>
           We doen ons best om Oogstplan beschikbaar en betrouwbaar te houden,
           maar we garanderen geen ononderbroken werking. De dienst kan tijdelijk
@@ -369,20 +575,18 @@ function TermsContent() {
           daardoor ontstaat; maak indien nodig je eigen kopieën van belangrijke
           informatie.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>7. Intellectueel eigendom</h2>
+      <Section page="voorwaarden" n={7}>
         <p>
           De software, vormgeving, het logo en de merknaam van Oogstplan blijven
           eigendom van de beheerder van Oogstplan of de rechthebbenden. Je krijgt
           een beperkt, persoonlijk en niet-overdraagbaar recht om de dienst te
           gebruiken. Niets in deze voorwaarden draagt eigendom aan jou over.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>8. Aansprakelijkheid</h2>
+      <Section page="voorwaarden" n={8}>
         <p>
           Voor zover de wet dit toestaat, is onze aansprakelijkheid beperkt tot
           directe schade die het gevolg is van een toerekenbare tekortkoming aan
@@ -395,37 +599,39 @@ function TermsContent() {
           dwingend recht niet mag worden beperkt, zoals bij letsel of overlijden
           door onze schuld.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>9. Beëindiging</h2>
+      <Section page="voorwaarden" n={9}>
         <p>
-          Je kunt op elk moment stoppen met het gebruik van Oogstplan en om
-          verwijdering van je account vragen via{" "}
-          <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>. Wij
-          kunnen je account beëindigen bij ernstig of herhaald misbruik, of als
-          we de dienst definitief stopzetten. Waar redelijk, laten we dat vooraf
-          weten.
+          Je kunt op elk moment stoppen en je account zelf verwijderen via je
+          profiel. Je account en alle tuinen waarvan jij eigenaar bent, worden
+          dan definitief verwijderd, ook voor de andere deelnemers. Draag een
+          gedeelde tuin eerst over als die moet blijven bestaan. Lukt het niet,
+          mail dan naar{" "}
+          <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>.
         </p>
-      </section>
+        <p>
+          Wij kunnen je account beëindigen bij ernstig of herhaald misbruik, of
+          als we de dienst definitief stopzetten. Waar redelijk, laten we dat
+          vooraf weten.
+        </p>
+      </Section>
 
-      <section className="legal-section">
-        <h2>10. Wijzigingen</h2>
+      <Section page="voorwaarden" n={10}>
         <p>
           We kunnen deze voorwaarden aanpassen. De actuele versie staat op deze
-          pagina. Bij ingrijpende wijzigingen informeren we je in de app. Blijf
-          je de dienst daarna gebruiken, dan geldt de nieuwe versie.
+          pagina, met de datum van de laatste wijziging. Ben je het niet eens met
+          een wijziging, dan kun je stoppen en je account verwijderen.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>11. Toepasselijk recht</h2>
+      <Section page="voorwaarden" n={11}>
         <p>
           Op deze voorwaarden is Nederlands recht van toepassing. Geschillen
           leggen we voor aan de bevoegde Nederlandse rechter, tenzij de wet een
           andere rechter verplicht stelt.
         </p>
-      </section>
+      </Section>
 
       <ContactBlock />
     </>
@@ -436,136 +642,130 @@ function CookiesContent() {
   return (
     <>
       <p className="legal-intro">
-        Oogstplan is zuinig met cookies. We gebruiken geen advertentie-,
-        tracking- of analysediensten. Wat we wel opslaan, is strikt functioneel:
-        zonder die opslag kun je niet ingelogd blijven of je voorkeuren bewaren.
+        Hier lees je wat Oogstplan in je browser bewaart, waarom dat nodig is en
+        hoe je het weer weghaalt.
       </p>
 
-      <section className="legal-section">
-        <h2>1. Geen trackingcookies</h2>
+      <Section page="cookies" n={1}>
         <p>
-          We plaatsen geen cookies van derden voor advertenties of statistieken.
-          Naar onze inschatting is er daarom geen cookiebanner met een
-          “accepteren”-knop nodig. De opslag hieronder valt onder de uitzondering
-          voor strikt noodzakelijke en door jou gevraagde functionaliteit.
+          We volgen je niet en gebruiken de opslag hieronder alleen om de app te
+          laten werken. Voor inloggen met Google lees je{" "}
+          <a href="#google-en-webshops">Google en webshops</a>.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>2. Wat we lokaal opslaan</h2>
+      <Section page="cookies" n={2}>
         <p>
-          De onderstaande gegevens staan in de <code>localStorage</code> van je
-          browser, niet in een cookie van Oogstplan. Ze blijven bewaard tot je
-          uitlogt, je browsergegevens wist of de app ze opruimt.
+          De onderstaande gegevens staan in de opslag van je browser
+          (<code>localStorage</code>, <code>IndexedDB</code> en{" "}
+          <code>Cache Storage</code>). Als je uitlogt of je account
+          verwijdert, wissen we je sessie, de kopie van je tuinen, de
+          productfoto&apos;s en de onthouden schermen. Voorkeuren zoals het
+          thema en je meldingsinstellingen blijven staan.
         </p>
-        <div className="legal-table-wrap">
-          <table className="legal-table">
-            <thead>
-              <tr>
-                <th>Sleutel</th>
-                <th>Doel</th>
-                <th>Bewaartermijn</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <code>mp_token</code>
+        <table className="legal-storage" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Wat</th>
+              <th role="columnheader">Waarvoor</th>
+              <th role="columnheader">Hoe lang</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            {STORAGE_ROWS.map((row) => (
+              <tr key={row.keys} role="row">
+                <th scope="row" role="rowheader">
+                  {row.name}
+                  <code>{row.keys}</code>
+                </th>
+                <td role="cell">{row.purpose}</td>
+                <td role="cell" className="legal-kept">
+                  {row.kept}
                 </td>
-                <td>Ingelogd blijven (sessietoken).</td>
-                <td>Tot uitloggen of maximaal 30 dagen.</td>
               </tr>
-              <tr>
-                <td>
-                  <code>mp_gardens_cache_v1</code>
-                </td>
-                <td>Je tuinen sneller tonen bij het opstarten.</td>
-                <td>Tot uitloggen of wissen van browsergegevens.</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>mp-theme</code>
-                </td>
-                <td>Lichte of donkere weergave onthouden.</td>
-                <td>Tot je browsergegevens wist.</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>mp_last_garden</code>, <code>mp_profile_open</code>
-                </td>
-                <td>Laatste tuin en profielscherm onthouden.</td>
-                <td>Tot je browsergegevens wist.</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>mp_editor_tab</code>, <code>mp_snap</code>
-                </td>
-                <td>Laatste editor-tab en rastervoorkeur onthouden.</td>
-                <td>Tot je browsergegevens wist.</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>mp_notify_*</code>, <code>mp_notified_*</code>
-                </td>
-                <td>Meldingvoorkeuren en reeds getoonde meldingen per tuin.</td>
-                <td>Tot je browsergegevens wist.</td>
-              </tr>
-              <tr>
-                <td>
-                  <code>sb-…-auth-token</code>
-                </td>
-                <td>
-                  Sessie van Supabase, alleen als je met Google inlogt.
-                </td>
-                <td>Tot uitloggen of het verlopen van de sessie.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="legal-section">
-        <h2>3. Google-login</h2>
+            ))}
+          </tbody>
+        </table>
+        <p className="legal-note">
+          * Verloopt je sessie vanzelf, dan blijven deze gegevens staan tot iemand
+          anders in deze browser inlogt of je je browsergegevens wist.
+        </p>
+        <h3>Meldingen</h3>
         <p>
-          Kies je voor “Verder met Google”, dan verloopt het inloggen via Google
-          en Supabase. Daarbij kunnen Google en Supabase cookies of vergelijkbare
-          opslag op hun eigen domeinen gebruiken. Daar gelden hun eigen
-          cookie- en privacyverklaringen. Op het moment dat je niet met Google
-          inlogt, laden we die diensten niet.
+          Zet je meldingen aan, dan vraagt je browser om toestemming. De
+          meldingen maakt de app zelf in je browser; er komt geen externe
+          meldingendienst aan te pas.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>4. Zelf opruimen</h2>
+      <Section page="cookies" n={3}>
+        <p>
+          Klik je op “Doorgaan met Google”, dan laadt je browser de inlogknop
+          rechtstreeks bij Google. Klik je daar niet op, dan maakt je browser
+          geen verbinding met Google. Na je klik ontvangt Google je IP-adres en
+          browsergegevens. De knop plaatst op ons domein de cookie{" "}
+          <code>g_state</code>, waarin Google de status van het inlogvenster
+          bijhoudt; die blijft ongeveer 180 dagen staan. Google kan ook cookies op zijn eigen domeinen gebruiken.
+          Daarvoor geldt het{" "}
+          <a
+            href="https://policies.google.com/privacy?hl=nl"
+            target="_blank"
+            rel="noreferrer"
+          >
+            privacybeleid van Google
+          </a>
+          .
+        </p>
+        <p>
+          Productfoto&apos;s in de boodschappenlijst laadt je browser
+          rechtstreeks bij de webshop. Ook die webshop ontvangt je IP-adres en
+          kan cookies plaatsen.
+        </p>
+      </Section>
+
+      <Section page="cookies" n={4}>
         <p>
           Je kunt de opgeslagen gegevens verwijderen via de instellingen van je
-          browser (meestal onder “Privacy” of “Sitegegevens”). Als je alleen je
-          Oogstplan-sessie wilt beëindigen, log dan uit in de app. Let op: na het
-          wissen van je browsergegevens moet je opnieuw inloggen en kunnen
-          lokale voorkeuren terugvallen op de standaardwaarden.
+          browser (meestal onder “Privacy” of “Sitegegevens”). Log op een
+          gedeelde computer altijd uit; daarmee verdwijnt de kopie van je tuinen
+          uit de browser. Na het wissen van je browsergegevens moet je opnieuw inloggen en kunnen voorkeuren terugvallen op de
+          standaardwaarden.
         </p>
-      </section>
+      </Section>
 
-      <section className="legal-section">
-        <h2>5. Meer informatie</h2>
+      <Section page="cookies" n={5}>
         <p>
           Hoe we met persoonsgegevens omgaan, staat in het{" "}
           <a href="/privacy">privacybeleid</a>. Vragen over deze verklaring? Mail
           naar <a href={`mailto:${LEGAL_INFO.email}`}>{LEGAL_INFO.email}</a>.
         </p>
-      </section>
+      </Section>
 
       <ContactBlock />
     </>
   );
 }
 
-export function LegalPage({ page }: { page: LegalPageKind }) {
-  const [theme, toggleTheme] = useTheme();
+export function LegalPage({
+  page,
+  theme,
+  onToggleTheme,
+}: {
+  page: LegalPageKind;
+  theme: Theme;
+  onToggleTheme: () => void;
+}) {  const active = useActiveSection(page);
+  const mobileTocRef = useRef<HTMLDetailsElement>(null);
 
+  // De inhoud bestaat pas na het renderen, dus een link met #onderdeel zelf volgen.
   useEffect(() => {
-    document.title = `${PAGE_TITLES[page]} · ${LEGAL_INFO.productName}`;
-  }, [page]);
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    const jump = () => document.getElementById(id)?.scrollIntoView();
+    jump();
+    // Lettertypen verschuiven de tekst nog; daarna opnieuw uitlijnen.
+    void document.fonts.ready.then(() => requestAnimationFrame(jump));
+  }, []);
 
   return (
     <div className="legal-shell">
@@ -587,26 +787,62 @@ export function LegalPage({ page }: { page: LegalPageKind }) {
             </div>
           </div>
         }
-        actions={<ThemeToggle theme={theme} onToggle={toggleTheme} />}
+        actions={<ThemeToggle theme={theme} onToggle={onToggleTheme} />}
       />
 
-      <main className="legal-main">
-        <p className="legal-eyebrow">{PAGE_EYEBROWS[page]}</p>
-        <h1 className="legal-title">{PAGE_TITLES[page]}</h1>
-        <p className="legal-updated">Laatst bijgewerkt: {LEGAL_UPDATED}</p>
+      <main className="legal-doc">
+        <header className="legal-head">
+          <div>
+            <h1 className="legal-title">{PAGE_TITLES[page]}</h1>
+            <p className="legal-updated">Laatst bijgewerkt op {LEGAL_UPDATED}</p>
+          </div>
+          <nav className="legal-tabs" aria-label="Juridische pagina's">
+            {(Object.keys(PAGE_TITLES) as LegalPageKind[]).map((kind) => (
+              <a key={kind} href={PAGE_PATHS[kind]} aria-current={kind === page ? "page" : undefined}>
+                {PAGE_TABS[kind]}
+              </a>
+            ))}
+          </nav>
+        </header>
 
-        {page === "privacy" && <PrivacyContent />}
-        {page === "voorwaarden" && <TermsContent />}
-        {page === "cookies" && <CookiesContent />}
+        <ul className="legal-summary" aria-label="In het kort">
+          {SUMMARIES[page].map(({ lead, text }) => (
+            <li key={lead}>
+              <strong>{lead}</strong>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
 
-        <nav className="legal-page-nav" aria-label="Juridische pagina's">
-          <a href="/privacy">Privacybeleid</a>
-          <a href="/voorwaarden">Gebruiksvoorwaarden</a>
-          <a href="/cookies">Cookieverklaring</a>
-        </nav>
+        <details className="legal-toc-mobile" ref={mobileTocRef}>
+          <summary>
+            Op deze pagina
+            <i className="fa-solid fa-chevron-down" aria-hidden="true" />
+          </summary>
+          <TocLinks
+            page={page}
+            onPick={() => {
+              if (mobileTocRef.current) mobileTocRef.current.open = false;
+            }}
+          />
+        </details>
+
+        <div className="legal-columns">
+          <nav className="legal-toc" aria-label="Op deze pagina">
+            <p>Op deze pagina</p>
+            <TocLinks page={page} active={active} />
+          </nav>
+          <article className="legal-body">
+            {page === "privacy" && <PrivacyContent />}
+            {page === "voorwaarden" && <TermsContent />}
+            {page === "cookies" && <CookiesContent />}
+          </article>
+        </div>
       </main>
 
-      <LegalFooter />
+      <PageLand>
+        <LegalFooter />
+      </PageLand>
     </div>
   );
 }
@@ -617,7 +853,8 @@ export function LegalFooter() {
       <span className="legal-footer-copy">
         <span>© {new Date().getFullYear()} {LEGAL_INFO.productName}</span>
       </span>
-      <nav aria-label="Juridisch">
+      <nav aria-label="Voettekst">
+        <a href="/updates">Updates</a>
         <a href="/privacy">Privacy</a>
         <a href="/voorwaarden">Voorwaarden</a>
         <a href="/cookies">Cookies</a>

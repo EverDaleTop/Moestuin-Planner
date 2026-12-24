@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import type { ProductData } from "./types.ts";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -17,9 +17,16 @@ const scrapeQueue: Array<() => void> = [];
 
 function getBrowser(): Promise<Browser> {
   if (!browserPromise) {
-    browserPromise = chromium.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-blink-features=AutomationControlled"],
+    // Pas laden bij gebruik: zonder Playwright op de host moet de rest van de
+    // server gewoon starten.
+    browserPromise = import("playwright").then(({ chromium }) =>
+      chromium.launch({
+        headless: true,
+        args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-blink-features=AutomationControlled"],
+      })
+    );
+    browserPromise.catch(() => {
+      browserPromise = null;
     });
   }
   return browserPromise;

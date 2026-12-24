@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Crop, CropAssignment, GardenElement } from "./types";
-import { fmtM, PX_PER_M } from "./storage";
+import { PX_PER_M } from "./storage";
 import { cropLabel, fitCropCounts, cropAreaForCounts } from "./cropIcons";
 import { CropGlyph } from "./CropIconPicker";
 import { objectDef } from "./gardenObjects";
 import { ConfirmModal } from "./ConfirmModal";
 import { distinctNames } from "./elementNames";
+import "./Inspector.css";
 
 interface Props {
   locked?: boolean;
@@ -88,47 +89,84 @@ function elementIconClass(el: GardenElement): string {
   return objectDef(el.object)?.icon ?? "fa-solid fa-cube";
 }
 
+/** Afmeting zoals op het canvas, bv. "1.2 × 2.4 m". */
+function elementSize(el: GardenElement): string {
+  const r = (v: number) => Math.round(v * 100) / 100;
+  if (el.object === "gaas" && el.gaas) {
+    const { a, b } = el.gaas;
+    return `${r(Math.hypot(b.x - a.x, b.y - a.y) / PX_PER_M)} m lang`;
+  }
+  if (el.shape === "circle") return `Ø ${r(el.widthM)} m`;
+  return `${r(el.widthM)} × ${r(el.heightM)} m`;
+}
+
+const GROUPS: { title: string; has: (el: GardenElement) => boolean }[] = [
+  { title: "Velden", has: (el) => el.type === "veld" },
+  { title: "Bedden", has: (el) => el.type === "bed" },
+  { title: "Paden", has: (el) => el.type === "path" },
+  { title: "Voorwerpen", has: (el) => el.type === "object" },
+];
+
 function ElementList({
   elements,
   catalog,
-  activeId,
   onSelect,
 }: {
   elements: GardenElement[];
   catalog: Crop[];
-  activeId: string | null;
   onSelect: (id: string) => void;
 }) {
   const names = useMemo(() => distinctNames(elements, catalog), [elements, catalog]);
   if (elements.length === 0) {
-    return <p className="insp-hint">Nog geen elementen. Teken hierboven een bed of pad.</p>;
+    return <p className="insp-hint">Nog geen elementen. Teken een bed of pad met de knoppen onderaan.</p>;
   }
   return (
-    <div className="insp-list" role="listbox" aria-label="Alle elementen">
-      {elements.map((el) => (
-        <button
-          key={el.id}
-          type="button"
-          role="option"
-          aria-selected={el.id === activeId}
-          className={el.id === activeId ? "insp-row insp-row-active" : "insp-row"}
-          onClick={() => onSelect(el.id)}
-          title={`${names.get(el.id) || elementKindName(el)} selecteren`}
-        >
-          <span className="insp-row-icon" style={{ background: `${el.color}1f`, color: el.color }}>
-            <i className={elementIconClass(el)} />
-          </span>
-          <span className="insp-row-main">
-            <span className="insp-row-title">{names.get(el.id) || elementKindName(el)}</span>
-            <span className="insp-row-meta">
-              {elementKindName(el)}
-              {el.type === "bed" && el.crops.length > 0 && ` · ${el.crops.length} ${el.crops.length === 1 ? "gewas" : "gewassen"}`}
-            </span>
-          </span>
-          <i className="fa-solid fa-chevron-right insp-row-chevron" />
-        </button>
-      ))}
-    </div>
+    <>
+      {GROUPS.map(({ title, has }) => {
+        const items = elements.filter(has);
+        if (items.length === 0) return null;
+        return (
+          <section key={title} className="insp-group">
+            <h4>
+              <span>{title}</span>
+              <span className="insp-list-count">{items.length}</span>
+            </h4>
+            <div className="insp-rows">
+              {items.map((el) => {
+                const crop = catalog.find((c) => c.id === el.crops[0]?.cropId);
+                return (
+                  <button
+                    key={el.id}
+                    type="button"
+                    className="insp-row"
+                    onClick={() => onSelect(el.id)}
+                  >
+                    <span
+                      className="insp-avatar"
+                      style={{ "--insp-color": el.color } as React.CSSProperties}
+                      aria-hidden="true"
+                    >
+                      {crop ? (
+                        <CropGlyph iconKey={crop.icon} cropName={crop.name} />
+                      ) : (
+                        <i className={elementIconClass(el)} />
+                      )}
+                    </span>
+                    <span className="insp-row-main">
+                      <span className="insp-row-title">
+                        {names.get(el.id) || elementKindName(el)}
+                      </span>
+                      <span className="insp-row-meta">{elementSize(el)}</span>
+                    </span>
+                    <i className="fa-solid fa-chevron-right insp-row-chevron" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </>
   );
 }
 
@@ -538,33 +576,8 @@ function CropRow({
         <CropSelect value={a.cropId} catalog={catalog} onChange={switchCrop} />
       </div>
 
-      <dl className="crop-stats">
-        <div className="crop-stat">
-          <dt>Grootte</dt>
-          <dd>
-            {fmtM(areaW)} × {fmtM(areaH)}
-          </dd>
-        </div>
-        <div className="crop-stat">
-          <dt>Indeling</dt>
-          <dd>
-            {dispRows} × {dispCols}
-          </dd>
-        </div>
-        <div className="crop-stat">
-          <dt>Planten</dt>
-          <dd>±{total}</dd>
-        </div>
-        <div className="crop-stat">
-          <dt>Rij / plant</dt>
-          <dd>
-            {Math.round(rowSpacing * 100) / 100} / {Math.round(plantSpacing * 100) / 100} m
-          </dd>
-        </div>
-      </dl>
-
       <div className="crop-sec">
-        <h5><i className="fa-solid fa-ruler-combined" /> Afmeting</h5>
+        <h5>Afmeting</h5>
         <div className="crop-grid">
           <Nudge
             label="Breedte"
@@ -586,7 +599,10 @@ function CropRow({
       </div>
 
       <div className="crop-sec">
-        <h5><i className="fa-solid fa-table-cells" /> Indeling</h5>
+        <h5>
+          Indeling
+          <span className="insp-list-count">±{total} planten</span>
+        </h5>
         <div className="crop-grid">
           <Nudge
             label="Rijen"
@@ -602,7 +618,7 @@ function CropRow({
       </div>
 
       <div className="crop-sec">
-        <h5><i className="fa-solid fa-arrows-left-right" /> Afstanden</h5>
+        <h5>Afstanden</h5>
         <div className="crop-grid crop-grid-3">
           <Nudge
             label="Rijafstand"
@@ -646,6 +662,86 @@ function CropRow({
   );
 }
 
+/**
+ * Laat bij een wissel de oude inhoud wegschuiven terwijl de nieuwe binnenkomt.
+ * React heeft de oude weergave dan al losgekoppeld; we tonen er kort een kopie
+ * van, op dezelfde scrollpositie.
+ */
+function useViewSwap(
+  inspRef: React.RefObject<HTMLElement | null>,
+  viewId: string,
+  dir: string,
+) {
+  const last = useRef<{ id: string; view: HTMLElement | null }>({ id: viewId, view: null });
+  const seen = useRef({ scroll: 0, height: 0 });
+
+  useEffect(() => {
+    const insp = inspRef.current;
+    if (!insp) return;
+    const onScroll = () => {
+      seen.current.scroll = insp.scrollTop;
+    };
+    const observer = new ResizeObserver(() => {
+      seen.current.height = insp.offsetHeight;
+    });
+    insp.addEventListener("scroll", onScroll, { passive: true });
+    // Een scroll-event komt pas bij het volgende beeld; meet daarom ook bij de klik.
+    insp.addEventListener("click", onScroll, true);
+    observer.observe(insp);
+    return () => {
+      insp.removeEventListener("scroll", onScroll);
+      insp.removeEventListener("click", onScroll, true);
+      observer.disconnect();
+    };
+  }, [inspRef]);
+
+  useLayoutEffect(() => {
+    const insp = inspRef.current;
+    const view = insp?.querySelector<HTMLElement>(".insp-view") ?? null;
+    const old = last.current;
+    last.current = { id: viewId, view };
+    if (!insp || !view) return;
+    const { scroll, height } = seen.current;
+    if (!old.view || old.id === viewId) return;
+
+    insp.querySelectorAll(".insp-ghost").forEach((g) => g.remove());
+    insp.scrollTop = 0;
+    seen.current.scroll = 0;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+    // Alleen de bottom-sheet op mobiel verandert van hoogte.
+    const newHeight = insp.offsetHeight;
+    if (height > 0 && Math.abs(height - newHeight) > 1) {
+      insp.animate([{ height: `${height}px` }, { height: `${newHeight}px` }], {
+        duration: 280,
+        easing,
+      });
+    }
+
+    const ghost = document.createElement("div");
+    ghost.className = "insp-ghost";
+    ghost.inert = true;
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.paddingTop = `${view.offsetTop}px`;
+    ghost.append(old.view.cloneNode(true));
+    insp.append(ghost);
+    ghost.scrollTop = scroll;
+    const x = dir === " is-forward" ? -16 : dir === " is-back" ? 16 : 0;
+    const out = ghost.animate(
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: `translateX(${x}px)` },
+      ],
+      { duration: 120, easing: "ease-in", fill: "forwards" },
+    );
+    out.onfinish = () => ghost.remove();
+    out.oncancel = () => ghost.remove();
+    // Vangnet: in een verborgen tabblad staan animaties stil.
+    window.setTimeout(() => ghost.remove(), 400);
+  }, [inspRef, viewId, dir]);
+}
+
 export function Inspector({
   element,
   elements,
@@ -683,6 +779,22 @@ export function Inspector({
     elementId: element?.id,
     cropId: activeCropId,
   });
+
+  // Dieper (lijst > veld > element in dat veld > gewas) schuift van rechts in,
+  // terug van links. Op hetzelfde niveau is er geen richting.
+  const inVeld =
+    !!element &&
+    element.type !== "veld" &&
+    elements.some((v) => v.type === "veld" && elementInVeld(element, v));
+  const depth = !element ? 0 : crop ? 3 : inVeld ? 2 : 1;
+  const viewId = crop?.instanceId ?? element?.id ?? "lijst";
+  const [nav, setNav] = useState({ depth, viewId, dir: "" });
+  if (nav.depth !== depth || nav.viewId !== viewId) {
+    const dir = depth > nav.depth ? " is-forward" : depth < nav.depth ? " is-back" : "";
+    setNav({ depth, viewId, dir: nav.viewId === viewId ? nav.dir : dir });
+  }
+  useViewSwap(inspRef, viewId, nav.dir);
+  const viewClass = `insp-view${nav.dir}`;
 
   useEffect(() => {
     // Alleen heropenen als de selectie echt verandert; bij de eerste render
@@ -867,18 +979,11 @@ export function Inspector({
             }
           }}
         />
-        <div className="insp-view" key="lijst">
+        <div className={viewClass} key="lijst">
         <h4 className="insp-list-title">
-          <i className="fa-solid fa-layer-group" aria-hidden="true" />
           <span>Elementen</span>
-          <span className="insp-list-count">{parents.length}</span>
         </h4>
-        <ElementList catalog={catalog} elements={parents} activeId={null} onSelect={onSelectElement} />
-        {parents.length > 0 && (
-          <p className="insp-hint insp-list-hint">
-            Klik een element aan om het te bewerken.
-          </p>
-        )}
+        <ElementList catalog={catalog} elements={parents} onSelect={onSelectElement} />
         </div>
       </aside>
     );
@@ -937,7 +1042,7 @@ export function Inspector({
             }
           }}
         />
-        <div className="insp-view" key={crop.instanceId}>
+        <div className={viewClass} key={crop.instanceId}>
         <header className="insp-head">
           <button
             type="button"
@@ -948,18 +1053,9 @@ export function Inspector({
           >
             <i className="fa-solid fa-arrow-left" />
           </button>
-          <span
-            className="insp-dot insp-dot-crop"
-            title={cropInfo ? cropLabel(cropInfo) : undefined}
-          >
-            <CropGlyph
-              iconKey={cropInfo?.icon}
-              cropName={cropInfo ? cropLabel(cropInfo) : undefined}
-            />
-          </span>
           <div className="insp-title">
             <span className="insp-kind">{cropInfo ? cropLabel(cropInfo) : "Gewas"}</span>
-            <span className="insp-size">in {element.label}</span>
+            <span className="insp-size">In {element.label || elementKind}</span>
           </div>
           <button
             type="button"
@@ -1043,7 +1139,7 @@ export function Inspector({
           }
         }}
       />
-      <div className="insp-view" key={element.id}>
+      <div className={viewClass} key={element.id}>
       <header className="insp-head">
         {onBack && (
           <button
@@ -1056,18 +1152,9 @@ export function Inspector({
             <i className="fa-solid fa-arrow-left" />
           </button>
         )}
-        <span
-          className="insp-dot"
-          style={{ background: element.color }}
-          title={element.color}
-        />
         <div className="insp-title">
-          <span className="insp-kind">{elementKind}</span>
-          <span className="insp-size">
-            {element.shape === "circle"
-              ? `⌀ ${fmtM(element.widthM)}`
-              : `${fmtM(element.widthM)} × ${fmtM(element.heightM)}`}
-          </span>
+          <span className="insp-kind">{element.label || elementKind}</span>
+          <span className="insp-size">{elementKind}, {elementSize(element)}</span>
         </div>
         <button
           type="button"
@@ -1140,12 +1227,17 @@ export function Inspector({
       />
 
       {element.type === "bed" && (
-        <section className="insp-crops">
-          <span className="icon-picker-label">Gewassen</span>
+        <section className="insp-group">
+          <h4>
+            <span>Gewassen</span>
+            {element.crops.length > 0 && (
+              <span className="insp-list-count">{element.crops.length}</span>
+            )}
+          </h4>
           {element.crops.length === 0 ? (
             <p className="insp-hint">Nog geen gewassen in dit bed.</p>
           ) : (
-            <div className="icon-picker-grid insp-crop-grid">
+            <div className="insp-rows">
               {[...element.crops]
                 .sort((a, b) =>
                   (cropById.get(a.cropId)?.name ?? "").localeCompare(
@@ -1162,14 +1254,14 @@ export function Inspector({
                     type="button"
                     title={crop ? cropLabel(crop) : "Gewas"}
                     aria-label={crop ? cropLabel(crop) : "Gewas"}
-                    className="icon-opt"
+                    className="insp-row"
                     onClick={() => onSelectCrop(c.instanceId)}
                   >
-                    <CropGlyph
-                      iconKey={crop?.icon}
-                      cropName={crop?.name}
-                      color={crop?.color}
-                    />
+                    <span className="insp-avatar" style={{ "--insp-color": element.color } as React.CSSProperties}>
+                      <CropGlyph iconKey={crop?.icon} cropName={crop?.name} />
+                    </span>
+                    <span className="insp-row-title">{crop ? cropLabel(crop) : "Gewas"}</span>
+                    <i className="fa-solid fa-chevron-right insp-row-chevron" aria-hidden="true" />
                   </button>
                 );
               })}
@@ -1178,27 +1270,13 @@ export function Inspector({
         </section>
       )}
 
-      <section className="insp-all">
-        <h4>
-          {element?.type === "veld"
-            ? `Elementen in ${element.label} (${elements.filter((e) => elementInVeld(e, element)).length})`
-            : `Alle elementen (${elements.length})`}
-        </h4>
-        <ElementList
-          catalog={catalog}
-          elements={
-            element?.type === "veld"
-              ? elements.filter((e) => elementInVeld(e, element))
-              : elements.filter((e) => {
-                  
-                  const velden = elements.filter((v) => v.type === "veld" && v.id !== e.id);
-                  return !velden.some((v) => elementInVeld(e, v));
-                })
-          }
-          activeId={element.id}
-          onSelect={onSelectElement}
-        />
-      </section>
+      {element.type === "veld" && (
+          <ElementList
+            catalog={catalog}
+            elements={elements.filter((e) => elementInVeld(e, element))}
+            onSelect={onSelectElement}
+          />
+      )}
       </div>
       <ConfirmModal
         open={confirmDelete === "element"}
@@ -1236,7 +1314,7 @@ function Nudge({
 }) {
   const round = (v: number) => Math.round(v * 100) / 100;
   return (
-    <label className="nudge">
+    <div className="nudge" role="group" aria-label={label}>
       <span className="nudge-label">{label}</span>
       <div className="nudge-controls">
         <button
@@ -1254,7 +1332,7 @@ function Nudge({
           <i className="fa-solid fa-plus" />
         </button>
       </div>
-    </label>
+    </div>
   );
 }
 

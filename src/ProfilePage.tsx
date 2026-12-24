@@ -4,20 +4,80 @@ import type { Theme } from "./useTheme";
 import { UserMenu } from "./UserMenu";
 import { Navbar } from "./Navbar";
 import { LogoMark } from "./Logo";
+import { LegalFooter } from "./LegalPage";
+import { PageLand } from "./PageLand";
 import { ConfirmModal } from "./ConfirmModal";
 import { api } from "./api";
 
 interface Props {
   user: User;
+  /** eigen en gedeelde tuinen samen; null zolang de lijst nog laadt */
+  gardenCount: number | null;
   theme: Theme;
   onToggleTheme: () => void;
   onBack: () => void;
   onLogout: () => void;
+  /** account is weg op de server: lokaal alles opruimen */
+  onAccountDeleted: () => void;
   onOpenProfile: () => void;
   onProfileUpdated: (user: User) => void;
 }
 
-export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOpenProfile, onProfileUpdated }: Props) {
+interface PasswordFieldProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: "current-password" | "new-password";
+  autoFocus?: boolean;
+}
+
+/** Wachtwoordveld met label en een knop om de invoer te tonen. */
+function PasswordField({ id, label, value, onChange, autoComplete, autoFocus }: PasswordFieldProps) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="pf-field">
+      <label className="pf-label" htmlFor={id}>
+        {label}
+      </label>
+      <span className="auth-input-ic has-toggle">
+        <i className="fa-solid fa-lock" aria-hidden="true" />
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete}
+          data-autofocus={autoFocus || undefined}
+        />
+        <button
+          type="button"
+          className="auth-pass-toggle"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? "Wachtwoord verbergen" : "Wachtwoord tonen"}
+          aria-pressed={visible}
+        >
+          <i className={`fa-solid ${visible ? "fa-eye-slash" : "fa-eye"}`} aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** Melding onder een formulier: wat er misging, of dat het gelukt is. */
+function FormMessage({ error, ok }: { error: string | null; ok: string | null }) {
+  if (error) return <p className="pf-msg is-error" role="alert">{error}</p>;
+  if (ok) {
+    return (
+      <p className="pf-msg" role="status">
+        <i className="fa-solid fa-circle-check" aria-hidden="true" /> {ok}
+      </p>
+    );
+  }
+  return null;
+}
+
+export function ProfilePage({ user, gardenCount, theme, onToggleTheme, onBack, onLogout, onAccountDeleted, onOpenProfile, onProfileUpdated }: Props) {
   const [name, setName] = useState(user.username);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   // Na een succesvolle hernoeming komt de nieuwe naam via props binnen:
@@ -32,9 +92,6 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNext, setShowNext] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [passBusy, setPassBusy] = useState(false);
   const [passError, setPassError] = useState<string | null>(null);
   const [passOk, setPassOk] = useState(false);
@@ -44,10 +101,8 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletePassword, setDeletePassword] = useState("");
 
-  const initial = (user.username.trim()[0] ?? "?").toUpperCase();
   const memberSince = new Date(user.createdAt).toLocaleDateString("nl-NL", {
-    day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
   });
 
@@ -100,7 +155,7 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
     setDeleteError(null);
     try {
       await api.deleteAccount(user.hasPassword === false ? undefined : deletePassword);
-      onLogout();
+      onAccountDeleted();
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Account verwijderen mislukt.");
       setDeleteOpen(false);
@@ -108,8 +163,37 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
     }
   };
 
+  const canSavePassword = !passBusy && !!current && !!confirm && next.length >= 4;
+  /** Typen in een wachtwoordveld haalt de vorige melding weg. */
+  const editPassword = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setPassError(null);
+    setPassOk(false);
+  };
+
+  const deleteCard = (
+    <section className="gs-card pf-delete">
+      <h2>Account verwijderen</h2>
+      <p className="gs-intro">
+        Je account en alle tuinen waarvan jij eigenaar bent worden definitief verwijderd.
+      </p>
+      <button
+        type="button"
+        className="gs-danger-btn"
+        onClick={() => {
+          setDeletePassword("");
+          setDeleteError(null);
+          setDeleteOpen(true);
+        }}
+      >
+        Account verwijderen
+      </button>
+      <FormMessage error={deleteError} ok={null} />
+    </section>
+  );
+
   return (
-    <div className="ge-wrap">
+    <div className="ge-wrap pf-shell">
       <Navbar
         className="navbar-profile"
         brand={
@@ -123,7 +207,7 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
               <i className="fa-solid fa-arrow-left" aria-hidden="true" />
             </button>
             <LogoMark className="gl-mark" />
-            <span className="ge-brand-title">Profiel</span>
+            <span className="ge-brand-title">oogstplan</span>
           </div>
         }
         actions={
@@ -133,210 +217,120 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
         }
       />
       <div className="pf-page">
-        <section className="pf-card">
-          <div className="pf-identity">
-            <span className="pf-avatar" aria-hidden="true">
-              {initial}
-            </span>
+        <div className="pf-content">
+          <div className="oogst-head">
             <div>
-              <div className="pf-name">{user.username}</div>
-              <div className="pf-sub">Lid sinds {memberSince}</div>
+              <h1 className="oogst-title">Profiel</h1>
+              <p className="oogst-sub">Je naam, je wachtwoord en je account.</p>
             </div>
-          </div>
-          <label className="pf-label" htmlFor="pf-name">
-            Profielnaam
-          </label>
-          <div className="pf-row">
-            <input
-              id="pf-name"
-              ref={nameInputRef}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setNameOk(false);
-              }}
-              onKeyDown={(e) => e.key === "Enter" && void saveName()}
-              placeholder="Kies een naam"
-              aria-label="Profielnaam"
-              maxLength={40}
-              autoComplete="username"
-            />
-            <button
-              className="btn-primary"
-              onClick={() => void saveName()}
-              disabled={nameBusy || !name.trim() || name.trim() === user.username}
-            >
-              {nameBusy ? "Opslaan…" : "Opslaan"}
+            <button type="button" className="oogst-add" onClick={onLogout}>
+              Uitloggen
             </button>
           </div>
-          <p className="pf-hint">Alleen letters, cijfers, _ - . Minimaal 2 tekens.</p>
-          {nameError && <div className="auth-error">{nameError}</div>}
-          {nameOk && (
-            <div className="pf-ok" role="status" aria-live="polite">
-              Naam opgeslagen.
-            </div>
-          )}
-        </section>
 
-        <section className="pf-card">
-          <h2 className="pf-title">
-            <i className="fa-solid fa-key" /> Wachtwoord
-          </h2>
-          {user.hasPassword === false ? (
-            <p className="pf-sub">
-              Je logt in via Google; dit account heeft geen wachtwoord om te wijzigen.
-            </p>
-          ) : (
-            <>
-              <label className="pf-label" htmlFor="pf-current">
-                Huidig wachtwoord
-              </label>
-              <div className="pf-passwrap">
-                <input
-                  id="pf-current"
-                  type={showCurrent ? "text" : "password"}
-                  value={current}
-                  onChange={(e) => {
-                    setCurrent(e.target.value);
-                    setPassOk(false);
+          <div className="oogst-stats pf-stats">
+            <div className="oogst-stat oogst-stat-hero">
+              <div className="oogst-stat-label">Tuinier</div>
+              <div className="oogst-stat-value">{user.username}</div>
+            </div>
+            <div className="oogst-stat">
+              <div className="oogst-stat-label">Tuinen</div>
+              <div className="oogst-stat-value">{gardenCount ?? "–"}</div>
+            </div>
+            <div className="oogst-stat">
+              <div className="oogst-stat-label">Lid sinds</div>
+              <div className="oogst-stat-value">{memberSince}</div>
+            </div>
+          </div>
+
+          <div className="gs-grid pf-grid">
+            <div className="gs-col">
+              <form
+                className="gs-card pf-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void saveName();
+                }}
+              >
+                <h2>Naam</h2>
+                <p className="gs-intro" id="pf-name-hint">
+                  Zo zien je medetuiniers je. Letters, cijfers, _ - en . (minimaal 2 tekens)
+                </p>
+                <div className="gs-field-row">
+                  <span className="auth-input-ic">
+                    <i className="fa-solid fa-user" aria-hidden="true" />
+                    <input
+                      id="pf-name"
+                      ref={nameInputRef}
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setNameOk(false);
+                        setNameError(null);
+                      }}
+                      placeholder="Kies een naam"
+                      aria-label="Naam"
+                      aria-describedby="pf-name-hint"
+                      maxLength={40}
+                      autoComplete="username"
+                    />
+                  </span>
+                  <button
+                    type="submit"
+                    className="gs-btn"
+                    disabled={nameBusy || !name.trim() || name.trim() === user.username}
+                  >
+                    {nameBusy ? "Opslaan…" : "Opslaan"}
+                  </button>
+                </div>
+                <FormMessage error={nameError} ok={nameOk ? "Je naam is opgeslagen." : null} />
+              </form>
+
+              {user.hasPassword !== false && deleteCard}
+            </div>
+
+            <div className="gs-col">
+              {user.hasPassword === false ? (
+                deleteCard
+              ) : (
+                <form
+                  className="gs-card pf-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (canSavePassword) void savePassword();
                   }}
-                  autoComplete="current-password"
-                />
-                <button
-                  type="button"
-                  className="pf-eye"
-                  onClick={() => setShowCurrent((s) => !s)}
-                  aria-label={showCurrent ? "Wachtwoord verbergen" : "Wachtwoord tonen"}
-                  aria-pressed={showCurrent}
                 >
-                  <i className={`fa-solid ${showCurrent ? "fa-eye-slash" : "fa-eye"}`} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="pf-grid">
-                <div>
-                  <label className="pf-label" htmlFor="pf-next">
-                    Nieuw wachtwoord
-                  </label>
-                  <div className="pf-passwrap">
-                    <input
-                      id="pf-next"
-                      type={showNext ? "text" : "password"}
-                      value={next}
-                      onChange={(e) => {
-                        setNext(e.target.value);
-                        setPassOk(false);
-                      }}
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      className="pf-eye"
-                      onClick={() => setShowNext((s) => !s)}
-                      aria-label={showNext ? "Wachtwoord verbergen" : "Wachtwoord tonen"}
-                      aria-pressed={showNext}
-                    >
-                      <i className={`fa-solid ${showNext ? "fa-eye-slash" : "fa-eye"}`} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label className="pf-label" htmlFor="pf-confirm">
-                    Herhaal nieuw wachtwoord
-                  </label>
-                  <div className="pf-passwrap">
-                    <input
-                      id="pf-confirm"
-                      type={showConfirm ? "text" : "password"}
-                      value={confirm}
-                      onChange={(e) => {
-                        setConfirm(e.target.value);
-                        setPassOk(false);
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && void savePassword()}
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      className="pf-eye"
-                      onClick={() => setShowConfirm((s) => !s)}
-                      aria-label={showConfirm ? "Wachtwoord verbergen" : "Wachtwoord tonen"}
-                      aria-pressed={showConfirm}
-                    >
-                      <i className={`fa-solid ${showConfirm ? "fa-eye-slash" : "fa-eye"}`} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div className="pf-actions">
-                <button
-                  className="btn-primary"
-                  onClick={() => void savePassword()}
-                  disabled={passBusy || !current || !next || !confirm || next.length < 4}
-                >
-                  {passBusy ? "Opslaan…" : "Wachtwoord wijzigen"}
-                </button>
-              </div>
-              {passError && <div className="auth-error">{passError}</div>}
-              {passOk && (
-                <div className="pf-ok" role="status" aria-live="polite">
-                  Wachtwoord gewijzigd.
-                </div>
+                  <h2>Wachtwoord</h2>
+                  <PasswordField
+                    id="pf-current"
+                    label="Huidig wachtwoord"
+                    value={current}
+                    onChange={editPassword(setCurrent)}
+                    autoComplete="current-password"
+                  />
+                  <PasswordField
+                    id="pf-next"
+                    label="Nieuw wachtwoord (minimaal 4 tekens)"
+                    value={next}
+                    onChange={editPassword(setNext)}
+                    autoComplete="new-password"
+                  />
+                  <PasswordField
+                    id="pf-confirm"
+                    label="Herhaal nieuw wachtwoord"
+                    value={confirm}
+                    onChange={editPassword(setConfirm)}
+                    autoComplete="new-password"
+                  />
+                  <button type="submit" className="gs-btn" disabled={!canSavePassword}>
+                    {passBusy ? "Opslaan…" : "Wachtwoord wijzigen"}
+                  </button>
+                  <FormMessage error={passError} ok={passOk ? "Je wachtwoord is gewijzigd." : null} />
+                </form>
               )}
-            </>
-          )}
-        </section>
-
-        <section className="pf-card">
-          <h2 className="pf-title">
-            <i className="fa-solid fa-circle-user" /> Account
-          </h2>
-          <div className="pf-account-actions">
-            <button className="pf-logout" onClick={onLogout}>
-              <i className="fa-solid fa-right-from-bracket" /> Uitloggen
-            </button>
-          </div>
-        </section>
-
-        <section className="pf-card pf-danger">
-          <h2 className="pf-title">
-            <i className="fa-solid fa-triangle-exclamation" /> Gevarenzone
-          </h2>
-          <div className="pf-danger-row">
-            <div className="pf-danger-text">
-              <strong>Account verwijderen</strong>
-              <p>
-                Je account en alle tuinen waarvan jij eigenaar bent worden definitief
-                verwijderd. Dit kan niet ongedaan worden gemaakt.
-              </p>
             </div>
-            <button
-              type="button"
-              className="pf-danger-btn"
-              onClick={() => setDeleteOpen(true)}
-              disabled={user.hasPassword !== false && !deletePassword}
-            >
-              <i className="fa-solid fa-trash" aria-hidden="true" />
-              Account verwijderen
-            </button>
           </div>
-          {user.hasPassword !== false && (
-            <label className="pf-reauth">
-              <span>Bevestig met je wachtwoord</span>
-              <input
-                type="password"
-                value={deletePassword}
-                onChange={(e) => setDeletePassword(e.target.value)}
-                autoComplete="current-password"
-                placeholder="Je huidige wachtwoord"
-              />
-            </label>
-          )}
-          {deleteError && (
-            <div className="auth-error" role="alert">
-              {deleteError}
-            </div>
-          )}
-        </section>
+        </div>
 
         <ConfirmModal
           open={deleteOpen}
@@ -350,9 +344,26 @@ export function ProfilePage({ user, theme, onToggleTheme, onBack, onLogout, onOp
           }
           confirmLabel="Ja, verwijderen"
           busy={deleteBusy}
+          confirmDisabled={user.hasPassword !== false && !deletePassword}
           onCancel={() => !deleteBusy && setDeleteOpen(false)}
           onConfirm={() => void deleteAccount()}
-        />
+        >
+          {user.hasPassword !== false && (
+            <div className="pf-confirm-field">
+              <PasswordField
+                id="pf-delete"
+                label="Bevestig met je wachtwoord"
+                value={deletePassword}
+                onChange={setDeletePassword}
+                autoComplete="current-password"
+                autoFocus
+              />
+            </div>
+          )}
+        </ConfirmModal>
+        <PageLand>
+          <LegalFooter />
+        </PageLand>
       </div>
     </div>
   );

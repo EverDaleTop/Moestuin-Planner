@@ -204,11 +204,9 @@ export function GardenSettings({
 
   return (
     <div className="gs-page">
-      <header className="gs-hero">
-        <h2>
-          <i className="fa-solid fa-gear" aria-hidden="true" /> Instellingen
-        </h2>
-        <p>Beheer de naam van je tuin, de toegang en wie er meewerken.</p>
+      <header>
+        <h1 className="oogst-title">Instellingen</h1>
+        <p className="oogst-sub">Beheer de naam van je tuin, de toegang en wie er meewerken.</p>
       </header>
 
       {error && (
@@ -217,168 +215,169 @@ export function GardenSettings({
         </p>
       )}
 
-      <section className="gs-card">
-        <h3>
-          <i className="fa-solid fa-pen" aria-hidden="true" /> Tuinnaam
-        </h3>
-        <div className="gs-name-row">
-          <input
-            className="gs-name"
-            value={draftName}
-            onChange={(e) => setDraftName(e.target.value)}
-            onBlur={saveName}
-            onKeyDown={(e) => e.key === "Enter" && saveName()}
-            maxLength={80}
-            aria-label="Tuinnaam"
-            placeholder="Naam van je tuin"
-          />
-          {dirty && (
-            <button type="button" className="btn-primary" onClick={saveName}>
-              Opslaan
-            </button>
-          )}
-        </div>
-      </section>
+      <div className="gs-grid">
+        <div className="gs-col">
+          <section className="gs-card">
+            <h2>Tuinnaam</h2>
+            <div className="gs-field-row">
+              <span className="auth-input-ic">
+                <i className="fa-solid fa-seedling" aria-hidden="true" />
+                <input
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onBlur={saveName}
+                  onKeyDown={(e) => e.key === "Enter" && saveName()}
+                  maxLength={80}
+                  aria-label="Tuinnaam"
+                  placeholder="Naam van je tuin"
+                />
+              </span>
+              {dirty && (
+                <button type="button" className="gs-btn" onClick={saveName}>
+                  Opslaan
+                </button>
+              )}
+            </div>
+          </section>
 
-      <section className="gs-card">
-        <div className="gs-card-head">
-          <h3>
-            <i className="fa-solid fa-user-group" aria-hidden="true" /> Delen en leden
-          </h3>
-          {isOwner && (
-            <div className="gs-share-actions">
-              {link ? (
-                <>
-                  <button
-                    type="button"
-                    className="gs-btn"
-                    onClick={shareLink}
-                    disabled={busy}
-                    title="Deel de uitnodigingslink"
-                  >
-                    <i
-                      className={`fa-solid ${
-                        shared === "idle" ? "fa-share-nodes" : "fa-check"
-                      }`}
-                      aria-hidden="true"
+          <section className="gs-card">
+            <h2>Leden</h2>
+            {isOwner && (
+              <p className="gs-intro">Voeg iemand toe met een gebruikersnaam, of deel de link.</p>
+            )}
+
+            {isOwner && (
+              <div className="gs-field-row">
+                <span className="auth-input-ic">
+                  <i className="fa-solid fa-user" aria-hidden="true" />
+                  <input
+                    value={newMember}
+                    onChange={(e) => setNewMember(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void addMember()}
+                    placeholder="Gebruikersnaam"
+                    aria-label="Gebruikersnaam toevoegen"
+                  />
+                </span>
+                <button
+                  type="button"
+                  className="gs-btn"
+                  onClick={() => void addMember()}
+                  disabled={addingMember || !newMember.trim()}
+                >
+                  {addingMember ? "Toevoegen…" : "Toevoegen"}
+                </button>
+              </div>
+            )}
+
+            <ul className="gs-members">
+              {memberIds.map((userId) => (
+                <li key={userId} className="gs-member">
+                  <span className="gs-avatar-wrap">
+                    <span className="gs-avatar" aria-hidden="true">
+                      {displayName(userId).slice(0, 1).toUpperCase()}
+                    </span>
+                    <span
+                      className={`gs-dot${onlineIds.has(userId) ? " is-online" : ""}`}
+                      title={onlineIds.has(userId) ? "Online" : "Offline"}
+                      aria-label={onlineIds.has(userId) ? "Online" : "Offline"}
                     />
-                    <span>
+                  </span>
+                  <span className="gs-member-name">{displayName(userId)}</span>
+                  {userId === garden.ownerId && <span className="gs-tag">Eigenaar</span>}
+                  {userId === currentUserId && userId !== garden.ownerId && (
+                    <span className="gs-tag">Jij</span>
+                  )}
+                  {isOwner && userId !== garden.ownerId && (
+                    <button
+                      type="button"
+                      className="gs-member-transfer"
+                      onClick={() => setTransferTarget(userId)}
+                      title="Maak eigenaar"
+                      aria-label={`Maak ${displayName(userId)} eigenaar`}
+                    >
+                      <i className="fa-solid fa-crown" aria-hidden="true" />
+                    </button>
+                  )}
+                  {isOwner && userId !== garden.ownerId && (
+                    <button
+                      type="button"
+                      className="gs-member-remove"
+                      onClick={() => removeMember(userId)}
+                      disabled={kicking === userId}
+                      title="Toegang intrekken"
+                      aria-label={`Toegang intrekken voor ${displayName(userId)}`}
+                    >
+                      {kicking === userId ? (
+                        <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
+                      ) : (
+                        <i className="fa-solid fa-user-minus" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            {isOwner && garden.sharedWith.length === 0 && (
+              <p className="gs-hint">Je werkt nog alleen in deze tuin.</p>
+            )}
+
+            {isOwner && (
+              <div className="gs-share">
+                {link ? (
+                  <>
+                    <button
+                      type="button"
+                      className="gs-btn gs-btn-quiet"
+                      onClick={shareLink}
+                      disabled={busy}
+                    >
+                      <i
+                        className={`fa-solid ${shared === "idle" ? "fa-share-nodes" : "fa-check"}`}
+                        aria-hidden="true"
+                      />
                       {shared === "shared"
                         ? "Gedeeld"
                         : shared === "copied"
                           ? "Gekopieerd"
-                          : "Tuin delen"}
-                    </span>
-                  </button>
+                          : "Link delen"}
+                    </button>
+                    <button type="button" className="pf-link" onClick={regenerate} disabled={busy}>
+                      Nieuwe link maken
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    className="gs-icon-quiet"
+                    className="gs-btn gs-btn-quiet"
                     onClick={regenerate}
                     disabled={busy}
-                    title="Nieuwe uitnodigingslink maken"
-                    aria-label="Nieuwe uitnodigingslink maken"
                   >
-                    <i className="fa-solid fa-rotate" aria-hidden="true" />
+                    <i className="fa-solid fa-link" aria-hidden="true" />
+                    Uitnodigen inschakelen
                   </button>
-                </>
-              ) : (
-                <button type="button" className="gs-btn" onClick={regenerate} disabled={busy}>
-                  <i className="fa-solid fa-link" aria-hidden="true" />
-                  <span>Uitnodigen inschakelen</span>
-                </button>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
+          </section>
         </div>
 
-        {isOwner && (
-          <div className="gs-add-member">
-            <input
-              className="gs-member-input"
-              value={newMember}
-              onChange={(e) => setNewMember(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void addMember()}
-              placeholder="Gebruikersnaam toevoegen"
-              aria-label="Gebruikersnaam toevoegen"
-            />
-            <button
-              type="button"
-              className="gs-btn"
-              onClick={() => void addMember()}
-              disabled={addingMember || !newMember.trim()}
-            >
-              <i className="fa-solid fa-user-plus" aria-hidden="true" />
-              <span>{addingMember ? "Toevoegen…" : "Toevoegen"}</span>
-            </button>
-          </div>
-        )}
-
-        <ul className="gs-members">
-          {memberIds.map((userId) => (
-            <li key={userId} className="gs-member">
-              <span className="gs-avatar-wrap">
-                <span className="gs-avatar" aria-hidden="true">
-                  {displayName(userId).slice(0, 1).toUpperCase()}
-                </span>
-                <span
-                  className={`gs-dot${onlineIds.has(userId) ? " is-online" : ""}`}
-                  title={onlineIds.has(userId) ? "Online" : "Offline"}
-                  aria-label={onlineIds.has(userId) ? "Online" : "Offline"}
-                />
-              </span>
-              <span className="gs-member-name">{displayName(userId)}</span>
-              {userId === garden.ownerId && <span className="gs-tag">Eigenaar</span>}
-              {userId === currentUserId && userId !== garden.ownerId && (
-                <span className="gs-tag">Jij</span>
-              )}
-              {isOwner && userId !== garden.ownerId && (
-                <button
-                  type="button"
-                  className="gs-member-transfer"
-                  onClick={() => setTransferTarget(userId)}
-                  title="Maak eigenaar"
-                  aria-label={`Maak ${displayName(userId)} eigenaar`}
-                >
-                  <i className="fa-solid fa-crown" aria-hidden="true" />
-                </button>
-              )}
-              {isOwner && userId !== garden.ownerId && (
-                <button
-                  type="button"
-                  className="gs-member-remove"
-                  onClick={() => removeMember(userId)}
-                  disabled={kicking === userId}
-                  title="Toegang intrekken"
-                  aria-label={`Toegang intrekken voor ${displayName(userId)}`}
-                >
-                  {kicking === userId ? (
-                    <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" />
-                  ) : (
-                    <i className="fa-solid fa-user-minus" aria-hidden="true" />
-                  )}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-
-        {isOwner && garden.sharedWith.length === 0 && (
-          <p className="gs-hint">
-            Nog niemand toegevoegd. Deel de link hierboven om iemand toegang te geven.
-          </p>
-        )}
-      </section>
-
-      <section className="gs-card">
-        <h3>
-          <i className="fa-solid fa-bell" aria-hidden="true" /> Herinneringen
-        </h3>
-        <div className="gs-reminder-row">
-          <div>
-            <strong>Zaaien herinneren</strong>
-            <p>Ontvang een melding als het zaaivenster van een gewas begint.</p>
-          </div>
-          <div className="gs-reminder-controls">
+        <div className="gs-col">
+          <section className="gs-card">
+            <div className="gs-card-head">
+              <h2>Herinneringen</h2>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={prefs.enabled}
+                className={`gs-toggle${prefs.enabled ? " is-on" : ""}`}
+                onClick={() => void toggleReminders()}
+                aria-label="Zaaien herinneringen"
+              >
+                <span className="gs-toggle-knob" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="gs-intro">Ontvang een melding als het zaaivenster van een gewas begint.</p>
             <CategoryDropdown
               id="gs-reminder-days"
               noIcons
@@ -386,55 +385,34 @@ export function GardenSettings({
               value={String(prefs.daysBefore)}
               onChange={(key) => savePrefs({ ...prefs, daysBefore: Number(key) })}
             />
-            <button
-              type="button"
-              role="switch"
-              aria-checked={prefs.enabled}
-              className={`gs-toggle${prefs.enabled ? " is-on" : ""}`}
-              onClick={() => void toggleReminders()}
-              aria-label="Zaaien herinneringen"
-            >
-              <span className="gs-toggle-knob" aria-hidden="true" />
-            </button>
-          </div>
+
+            {reminders.length > 0 && (
+              <ul className="gs-reminders">
+                {reminders.slice(0, 4).map((r) => (
+                  <li key={r.key}>
+                    <span>{r.crop.name}</span>
+                    <time dateTime={r.date.toISOString().slice(0, 10)}>
+                      {r.date.toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {isOwner && (
+            <section className="gs-card">
+              <h2>Tuin verwijderen</h2>
+              <p className="gs-intro">
+                De tuin en alle bijbehorende gegevens worden definitief verwijderd.
+              </p>
+              <button type="button" className="gs-danger-btn" onClick={() => setConfirmDelete(true)}>
+                Tuin verwijderen
+              </button>
+            </section>
+          )}
         </div>
-
-        {reminders.length > 0 && (
-          <ul className="gs-reminders">
-            {reminders.slice(0, 4).map((r) => (
-              <li key={r.key}>
-                <i className="fa-solid fa-seedling" aria-hidden="true" />
-                <span>{r.crop.name}</span>
-                <time dateTime={r.date.toISOString().slice(0, 10)}>
-                  {r.date.toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}
-                </time>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {isOwner && (
-        <section className="gs-card gs-danger">
-          <h3>
-            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /> Gevarenzone
-          </h3>
-          <div className="gs-danger-row">
-            <div>
-              <strong>Tuin verwijderen</strong>
-              <p>De tuin en alle bijbehorende gegevens worden definitief verwijderd.</p>
-            </div>
-            <button
-              type="button"
-              className="gs-danger-btn"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <i className="fa-solid fa-trash" aria-hidden="true" />
-              <span>Tuin verwijderen</span>
-            </button>
-          </div>
-        </section>
-      )}
+      </div>
 
       <ConfirmModal
         open={confirmDelete}

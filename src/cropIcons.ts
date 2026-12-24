@@ -117,6 +117,11 @@ export const CROP_ICONS: CropIconDef[] = [
   { key: "oregano", label: "Oregano", emoji: "🌿" },
   { key: "punt-paprika", label: "Puntpaprika", emoji: "🌶️" },
   { key: "caribische-peper", label: "Caribische peper", emoji: "🌶️" },
+  { key: "ijsbergsla", label: "IJsbergsla", emoji: "🥬" },
+  { key: "eikenbladsla", label: "Eikenbladsla", emoji: "🥬" },
+  { key: "lollo-rossa", label: "Lollo rossa", emoji: "🥬" },
+  { key: "romeinse-sla", label: "Romeinse sla", emoji: "🥬" },
+  { key: "veldsla", label: "Veldsla", emoji: "🥬" },
 ];
 export const DEFAULT_CROP_ICON = "kiemplant";
 
@@ -286,8 +291,15 @@ const NAME_KEY: [RegExp, string][] = [
   [/habanero/i, "habanero"],
   [/rawit|lombok|tabasco/i, "rawit-lombok"],
   [/peper|chili|sambal/i, "peper-heet"],
-  [/ijsbergsla|eikenbladsla|kropsla|bindsla|little gem|lollo/i, "kropsla"],
-  [/rucola|veldsla|eikenblad/i, "bladgroente"],
+  [/ijsberg/i, "ijsbergsla"],
+  [/eikenblad/i, "eikenbladsla"],
+  [/lollo/i, "lollo-rossa"],
+  [/romeinse sla|bindsla|little gem/i, "romeinse-sla"],
+  [/veldsla/i, "veldsla"],
+  [/rucola/i, "rucola"],
+  [/kropsla|botersla|pluksla|^sla$/i, "kropsla"],
+  [/broccoli/i, "broccoli"],
+  [/radijs/i, "radijs"],
   [/andijvie/i, "andijvie"],
   [/augurk/i, "augurk"],
   [/courgette/i, "courgette"],
@@ -514,16 +526,10 @@ export function plantPositions(
       spots.push({ x: x0 + c * sx, y: y0 + r * sy });
     }
   }
-  // Icoongrootte in wereld-px, met een harde boven- én ondergrens zodat alle
-  // gewassen ongeveer even groot ogen: één los plantje mag niet enorm worden
-  // en dicht geplante gewassen (wortel, radijs) mogen niet tot spikkels
-  // krimpen. Binnen die band volgt het icoon de kleinste plantafstand, zodat
-  // het bij normale stand netjes tussen de planten past.
+  // Icoongrootte in wereld-px: volgt de kleinste plantafstand, zodat iconen
+  // elkaar ook bij dicht geplante gewassen (wortel, radijs) nooit overlappen.
+  // De bovengrens voorkomt dat één los plantje enorm wordt.
   const ICON_MAX_PX = 16;
-  const ICON_MIN_PX = 10;
-  const size = Math.min(
-    ICON_MAX_PX,
-    Math.max(ICON_MIN_PX, Math.min(sx, sy) * 0.9)
-  );
+  const size = Math.min(ICON_MAX_PX, Math.min(sx, sy) * 0.9);
   return { spots, size };
 }

@@ -301,7 +301,6 @@ export function TodoListView({
       >
         <div className="sow-modal-head">
           <h3>
-            <i className="fa-solid fa-list-check" aria-hidden="true" />{" "}
             {editingId ? "Taak bewerken" : "Nieuwe taak"}
           </h3>
           <button type="button" className="sow-modal-close" onClick={closeForm} aria-label="Sluiten">
@@ -309,8 +308,8 @@ export function TodoListView({
           </button>
         </div>
 
-        <div className="sow-modal-body">
-          <div className="bood-form-grid">
+        <div className="sow-modal-body shop-edit">
+          <div className="shop-edit-pair">
             <div className="shop-form-field shop-form-field-wide">
               <label htmlFor="todo-title">Taak</label>
               <input
@@ -379,8 +378,7 @@ export function TodoListView({
             Annuleren
           </button>
           <button type="button" className="btn-primary" disabled={!canSave} onClick={submit}>
-            <i className="fa-solid fa-check" />{" "}
-            {editingId ? "Wijziging opslaan" : "Toevoegen aan lijst"}
+            {editingId ? "Opslaan" : "Toevoegen"}
           </button>
         </div>
       </SheetModal>

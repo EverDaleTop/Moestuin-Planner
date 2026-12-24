@@ -69,12 +69,10 @@ interface Props {
   members: ShopMember[];
   currentUserId?: string;
   onClose: () => void;
-  /** alleen bij bewerken: product van de lijst halen */
-  onDelete?: () => void;
   onSave: (data: Omit<ShoppingItem, "id" | "createdAt" | "done">) => void;
 }
 
-export function ShoppingFormModal({ mounted, open, edit, members, currentUserId, onClose, onDelete, onSave }: Props) {
+export function ShoppingFormModal({ mounted, open, edit, members, currentUserId, onClose, onSave }: Props) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -86,10 +84,14 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
   const [assigneeId, setAssigneeId] = useState("");
   const [fetching, setFetching] = useState(false);
   const [fetchMsg, setFetchMsg] = useState("");
+  /** link en afbeelding heb je zelden nodig: standaard dichtgeklapt */
+  const [moreOpen, setMoreOpen] = useState(false);
+  /** link die niet laadde: foto verbergen, maar het veld niet leegmaken tijdens het typen */
+  const [brokenImage, setBrokenImage] = useState("");
 
   const memberOptions = useMemo<ExpenseCategory[]>(
     () => [
-      { key: "", label: "Niemand in het bijzonder", icon: "fa-user-group", tone: "grey" },
+      { key: "", label: "Iedereen", icon: "fa-user-group", tone: "grey" },
       ...members.map((m) => ({
         key: m.id,
         label: m.id === currentUserId ? `${m.name} (jij)` : m.name,
@@ -116,6 +118,7 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
 
   useEffect(() => {
     if (!mounted || !open) return;
+    setMoreOpen(false);
     if (edit) {
       setTitle(edit.title);
       setUrl(edit.url ?? "");
@@ -152,8 +155,8 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
       if (info.source) { setSource(info.source); filled++; }
       setFetchMsg(
         filled > 0
-          ? "Productinfo opgehaald — controleer en pas aan waar nodig."
-          : "Link bereikt, maar er stond geen titel/prijs/afbeelding in. Vul handmatig aan."
+          ? "Opgehaald. Controleer het even."
+          : "Geen productinfo gevonden. Vul het zelf in."
       );
     } catch (e: any) {
       setFetchMsg(e?.message ?? "Ophalen mislukt. Vul handmatig aan.");
@@ -183,94 +186,89 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
 
   if (!mounted) return null;
 
+  const linkField = (
+    <div className="shop-form-field">
+      <label htmlFor="shop-url">Productlink</label>
+      <div className="shop-link-row">
+        <input
+          id="shop-url"
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://winkel.nl/product"
+          inputMode="url"
+        />
+        <button type="button" className="shop-fetch" onClick={fetchFromUrl} disabled={fetching || !url.trim()}>
+          {fetching ? "Ophalen…" : "Ophalen"}
+        </button>
+      </div>
+      {fetchMsg && (
+        <span className="shop-fetch-msg" role="status">
+          {fetchMsg}
+        </span>
+      )}
+    </div>
+  );
+  // Bij een nieuw product staat de link al bovenaan.
+  const hasMore = !!edit || !!imageUrl;
+
   return (
     <SheetModal
       mounted={mounted}
       open={open}
       onClose={onClose}
-      className="crop-modal"
+      className="crop-modal shop-edit-modal"
       ariaLabel={edit ? "Product bewerken" : "Nieuw product"}
       resetKey={edit}
     >
         <div className="sow-modal-head">
-          <h3>
-            <i className="fa-solid fa-cart-shopping" aria-hidden="true" /> {edit ? "Product bewerken" : "Nieuw product"}
-          </h3>
+          <h3>{edit ? "Product bewerken" : "Nieuw product"}</h3>
           <button type="button" className="sow-modal-close" onClick={onClose} aria-label="Sluiten">
             <i className="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="sow-modal-body">
-          <div className="shop-form-header">
-            <span>Productlink</span>
-          </div>
-          <input
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://winkel.nl/product…"
-            inputMode="url"
-            className="shop-form-url"
-          />
-          <div className="shop-form-actions">
-            <button className="btn-primary" onClick={fetchFromUrl} disabled={fetching || !url.trim()} type="button">
-              <i className={`fa-solid ${fetching ? "fa-spinner fa-spin" : "fa-wand-magic-sparkles"}`} />{" "}
-              {fetching ? "Ophalen…" : "Haal info op van link"}
-            </button>
-            {fetchMsg && <span className="shop-fetch-msg">{fetchMsg}</span>}
-          </div>
+        <div className="sow-modal-body shop-edit">
+          {!edit && linkField}
 
-          {imageUrl && (
-            <div className="shop-form-preview">
-              <img src={imageUrl} alt="" className="shop-form-thumb" onError={() => setImageUrl("")} />
-              <div className="shop-form-preview-info">
-                <span className="shop-form-preview-label">Afbeelding (automatisch)</span>
-                <input type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" />
-              </div>
-            </div>
-          )}
-
-          <div className="bood-form-grid">
+          <div className="shop-edit-top">
+            {imageUrl && imageUrl !== brokenImage && (
+              <img src={imageUrl} alt="" className="shop-edit-photo" onError={() => setBrokenImage(imageUrl)} />
+            )}
             <div className="shop-form-field">
-              <label>Productnaam</label>
+              <label htmlFor="shop-title">Naam</label>
               <input
+                id="shop-title"
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Wordt gevuld via de link…"
+                placeholder="Bijv. plantenlabels"
               />
             </div>
+          </div>
+
+          <div className="shop-edit-pair">
             <div className="shop-form-field">
               <label>Aantal</label>
-              <NumField
-                value={quantity}
-                onChange={setQuantity}
-                min="0"
-                step={1}
-                placeholder="0"
-              />
+              <NumField value={quantity} onChange={setQuantity} min="0" step={1} placeholder="1" />
             </div>
             <div className="shop-form-field">
-              <label>Richtprijs (€)</label>
-              <NumField
-                value={price}
-                onChange={setPrice}
-                min="0"
-                step={0.01}
-                placeholder="0.00"
-              />
+              <label htmlFor="shop-price">Prijs per stuk</label>
+              <div className="shop-price">
+                <span aria-hidden="true">€</span>
+                <input
+                  id="shop-price"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
             </div>
             <div className="shop-form-field">
-              <label>Notitie (optioneel)</label>
-              <input
-                type="text"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Bijv. ras, maat, alternatief…"
-              />
-            </div>
-            <div className="shop-form-field shop-form-field-wide">
               <CategoryDropdown
                 id="shop-cat"
                 label="Categorie"
@@ -280,30 +278,65 @@ export function ShoppingFormModal({ mounted, open, edit, members, currentUserId,
                 onChange={setCategory}
               />
             </div>
-            <div className="shop-form-field shop-form-field-wide">
+            <div className="shop-form-field">
               <CategoryDropdown
                 id="shop-assignee"
-                label="Voor wie?"
+                label="Voor wie"
+                noIcons
                 categories={memberOptions}
                 value={assigneeId}
                 onChange={setAssigneeId}
               />
             </div>
           </div>
+
+          <div className="shop-form-field">
+            <label htmlFor="shop-note">Notitie</label>
+            <input
+              id="shop-note"
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Bijv. maat of kleur"
+            />
+          </div>
+
+          {hasMore && (
+            <div className={`shop-more${moreOpen ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="shop-more-toggle"
+                onClick={() => setMoreOpen((o) => !o)}
+                aria-expanded={moreOpen}
+              >
+                {edit ? "Link en afbeelding" : "Afbeelding aanpassen"}
+                <i className="fa-solid fa-chevron-down" aria-hidden="true" />
+              </button>
+              <div className="shop-more-fold" inert={!moreOpen}>
+                <div className="shop-more-inner">
+                  {edit && linkField}
+                  <div className="shop-form-field">
+                    <label htmlFor="shop-image">Link naar afbeelding</label>
+                    <input
+                      id="shop-image"
+                      type="url"
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="crop-modal-actions">
-          {edit && onDelete && (
-            <button type="button" className="btn-ghost shop-form-delete" onClick={onDelete}>
-              Verwijderen
-            </button>
-          )}
           <button type="button" className="btn-ghost" onClick={onClose}>
             Annuleren
           </button>
           <button type="button" className="btn-primary" disabled={!canSave} onClick={submit}>
-            <i className="fa-solid fa-check" />{" "}
-            {edit ? "Wijziging opslaan" : "Toevoegen aan lijst"}
+            {edit ? "Opslaan" : "Toevoegen"}
           </button>
         </div>
     </SheetModal>

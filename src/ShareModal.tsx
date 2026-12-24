@@ -39,18 +39,11 @@ export function ShareModal({
       mounted={mounted}
       open={open}
       onClose={onClose}
+      className="crop-modal"
       ariaLabel={`Tuin delen: ${garden.name}`}
     >
         <div className="sow-modal-head">
-          <div className="share-head-main">
-            <span className="share-tile" aria-hidden="true">
-              <i className="fa-solid fa-share-nodes" />
-            </span>
-            <div>
-              <h3>Deel tuin</h3>
-              <div className="share-garden">{garden.name}</div>
-            </div>
-          </div>
+          <h3>Tuin delen</h3>
           <button
             type="button"
             className="sow-modal-close"
@@ -60,10 +53,10 @@ export function ShareModal({
             <i className="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
-        <div className="sow-modal-body">
+        <div className="sow-modal-body share-body">
           <p className="share-sub">
-            Stuur deze link naar iemand. Zodra die persoon de link opent en een
-            account heeft (of aanmaakt), kan hij of zij meteen meewerken.
+            Wie deze link opent en inlogt, kan meteen meewerken in{" "}
+            <strong>{garden.name}</strong>.
           </p>
 
           <div className="share-link-row">
@@ -75,15 +68,15 @@ export function ShareModal({
               aria-label="Uitnodigingslink"
             />
             <button className="btn-primary" onClick={onCopy}>
-              <i className="fa-solid fa-link" /> {copied ? "Gekopieerd!" : "Kopieer"}
+              {copied ? "Gekopieerd!" : "Kopieer"}
             </button>
           </div>
           <button className="share-regenerate" onClick={onRegenerate}>
-            <i className="fa-solid fa-arrows-rotate" /> Nieuwe link maken
+            Nieuwe link maken
           </button>
           {error && <div className="auth-error">{error}</div>}
 
-          <h4 className="share-title">Heeft toegang ({garden.sharedWith.length})</h4>
+          <h4 className="share-title">Heeft toegang</h4>
           {garden.sharedWith.length === 0 ? (
             <p className="share-empty">Nog niemand.</p>
           ) : (

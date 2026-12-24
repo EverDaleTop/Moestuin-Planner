@@ -28,7 +28,8 @@ function loadIconImage(src: string): HTMLImageElement | null {
   const img = new Image();
   img.decoding = "async";
   img.onload = () => {
-    /* klaar: de volgende frame tekent de afbeelding */
+    // Meteen de kleine versie maken; de volgende frame tekent die.
+    loadIconTexture(src);
   };
   img.src = src;
   iconImageCache.set(src, img);
@@ -43,7 +44,7 @@ function loadIconImage(src: string): HTMLImageElement | null {
  * daarna alleen nog die bitmap. 256 is ruim genoeg voor de grootste weergave
  * (14 px icoon bij 6× zoom op een 3× scherm).
  */
-const ICON_TEXTURE_PX = 128;
+const ICON_TEXTURE_PX = 256;
 const iconBitmapCache = new Map<string, ImageBitmap>();
 const iconBitmapPending = new Set<string>();
 const iconBitmapFailed = new Set<string>();
@@ -76,6 +77,14 @@ function loadIconTexture(src: string): ImageBitmap | null {
     fail();
   }
   return null;
+}
+
+/** Laadt iconen vooraf, zodat ze er al zijn als het canvas opent. */
+export function preloadCropIcons(iconKeys: Iterable<string | undefined>): void {
+  for (const key of iconKeys) {
+    const src = cropIconImage(key);
+    if (src) loadIconTexture(src);
+  }
 }
 
 /**
@@ -1877,7 +1886,10 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
       const c = camRef.current;
       const p = propsRef.current;
       let cur = "default";
-      if (p.tool === "move" || spaceRef.current) {
+      // Naamlabels winnen bij een klik altijd (zie onPointerDown), dus ook hier.
+      if (hitVeldChip(sp)) {
+        cur = "pointer";
+      } else if (p.tool === "move" || spaceRef.current) {
         cur = spaceRef.current ? "grabbing" : "grab";
       } else if (p.tool === "select") {
         if (p.locked) {
@@ -1896,7 +1908,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           if (cur === "default") {
             const dir = hitHandle(sp, c);
             if (dir) cur = dirCursor(dir);
-            else if (hitVeldChip(sp) ?? hitItem(screenToWorld(sp, c))) cur = "pointer";
+            else if (hitItem(screenToWorld(sp, c))) cur = "pointer";
           }
         }
       } else if (p.tool === "frame" || p.tool === "gaas" || p.tool === "crop") {
@@ -2602,7 +2614,10 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
         hoverCropId = hoverCrop?.instanceId ?? null;
       }
       // Label onder de muis? Dan geen gewas-hover/tooltip erachter.
-      if (hitVeldChip(mouseRef.current)) {
+      const chipUnderMouse = hitVeldChip(mouseRef.current);
+      const hoverChipId =
+        !coarseRef.current && gRef.current.k === "none" ? (chipUnderMouse?.id ?? null) : null;
+      if (chipUnderMouse) {
         hoverCrop = null;
         hoverCropId = null;
       }
@@ -2635,22 +2650,33 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           if (hv === 0) hoverAnimRef.current.delete(a.instanceId);
           else hoverAnimRef.current.set(a.instanceId, hv);
 
-          let fillAlpha = 0.22 + 0.10 * hv;
-          if (isSel) fillAlpha = 0.42;
-          else if (p.selectedCropId) fillAlpha = 0.10; // dim inactive plants once one is selected
-          ctx.globalAlpha = fillAlpha;
-          ctx.fillStyle = col;
-          ctx.fillRect(p0.x, p0.y, bw, bh);
-          ctx.globalAlpha = 1;
-          // neutrale rand; bij hover komt de gewaskleur er vloeiend overheen
-          ctx.strokeStyle = isSel ? col : "rgba(0,0,0,0.18)";
-          ctx.lineWidth = isSel ? 2 : 1;
-          ctx.strokeRect(p0.x + 0.5, p0.y + 0.5, bw - 1, bh - 1);
-          if (!isSel && hv > 0.01) {
-            ctx.globalAlpha = hv;
+          // Omgespitte aarde: een donkerder vlak dat de bedkleur laat
+          // doorschemeren. De gewaskleur komt pas bij hover of selectie.
+          // Ronding schaalt mee met de zoom, net als bij voorwerpen.
+          const soilRadius = Math.min(Math.max(1.5, 7 * c.zoom), bw / 2, bh / 2);
+          ctx.fillStyle = "rgba(48,26,12,0.24)";
+          ctx.beginPath();
+          ctx.roundRect(p0.x, p0.y, bw, bh, soilRadius);
+          ctx.fill();
+          const tint = isSel ? 0.16 : 0.08 * hv;
+          if (tint > 0) {
+            ctx.globalAlpha = tint;
+            ctx.fillStyle = col;
+            ctx.fill();
+            // rand binnen het vak, zodat hij niet over de bedrand valt
+            const lw = isSel ? 2.5 : 1.5;
+            ctx.globalAlpha = isSel ? 1 : hv;
             ctx.strokeStyle = col;
-            ctx.lineWidth = 1 + 0.5 * hv;
-            ctx.strokeRect(p0.x + 0.5, p0.y + 0.5, bw - 1, bh - 1);
+            ctx.lineWidth = lw;
+            ctx.beginPath();
+            ctx.roundRect(
+              p0.x + lw / 2,
+              p0.y + lw / 2,
+              Math.max(0, bw - lw),
+              Math.max(0, bh - lw),
+              Math.max(0, soilRadius - lw / 2)
+            );
+            ctx.stroke();
             ctx.globalAlpha = 1;
           }
 
@@ -2675,7 +2701,9 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
             );
             // Onder ~3,5 px is een icoontje niet meer dan een vlekje; die
             // honderden stipjes tekenen kost wel tijd. Liever overslaan.
-            const iconSize = size * c.zoom;
+            // Dichte gewassen hebben kleine iconen: die blijven bij uitzoomen
+            // minstens 4 px (tot zoom 0,35), anders lijkt het vak leeg.
+            const iconSize = Math.max(size * c.zoom, Math.min(4, 10 * c.zoom));
             if (spots.length > 0 && iconSize >= 3.5) {
               // Bron één keer per gewas opzoeken i.p.v. per plantje per frame.
               const iconSrc = cropIconImage(crop?.icon);
@@ -2869,6 +2897,50 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
         chipAlphaRef.current.set(id, next);
         return next;
       };
+      /** Tekent een klikbaar kaartje; onder de muis faden een groene tint, rand
+       *  en schaduw in. Bewust zonder vergroten of verplaatsen: canvastekst
+       *  trilt zodra hij tussen hele pixels in beweegt. */
+      const drawChip = (
+        id: string, x: number, y: number, cw: number, ch: number, alpha: number,
+        drawText: (g: CanvasRenderingContext2D) => void
+      ) => {
+        const key = `chip:${id}`;
+        const prev = hoverAnimRef.current.get(key) ?? 0;
+        let hv = prev + ((hoverChipId === id ? 1 : 0) - prev) * hoverStep;
+        if (hv < 0.004) hv = 0;
+        else if (hv > 0.996) hv = 1;
+        if (hv === 0) hoverAnimRef.current.delete(key);
+        else hoverAnimRef.current.set(key, hv);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.textBaseline = "top";
+        ctx.beginPath();
+        ctx.roundRect(x, y, cw, ch, Math.min(9, ch * 0.3));
+        if (hv > 0) {
+          const dpr = window.devicePixelRatio || 1;
+          ctx.shadowColor = `rgba(0,0,0,${(dark ? 0.5 : 0.22) * hv})`;
+          ctx.shadowBlur = 8 * dpr;
+          ctx.shadowOffsetY = 2 * dpr;
+        }
+        ctx.fillStyle = chipBg;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = chipBorder;
+        ctx.stroke();
+        if (hv > 0) {
+          ctx.globalAlpha = alpha * hv;
+          ctx.fillStyle = dark ? "#24452F" : "#DDEFD9";
+          ctx.fill();
+          ctx.globalAlpha = alpha * 0.6 * hv;
+          ctx.strokeStyle = chipName;
+          ctx.stroke();
+          ctx.globalAlpha = alpha;
+        }
+        drawText(ctx);
+        ctx.restore();
+      };
       // Het groene maatlabel onder de selectie telt ook mee als bezette plek.
       const selBox = p.selectedIds.length > 0 ? unionOfSelected() : null;
       if (selBox) {
@@ -2967,23 +3039,16 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
           const showV = claim(xV, yV, chipWV, chipHV, p.selectedIds.includes(el.id));
           const alphaV = fadeV * chipAlpha(el.id, showV);
           if (alphaV <= 0.01) continue;
-          ctx.fillStyle = chipBg;
-          ctx.globalAlpha = alphaV;
           // onthouden voor de klik: een tik op dit kaartje selecteert het hele veld
           if (showV) veldChipsRef.current.push({ id: el.id, x: xV, y: yV, w: chipWV, h: chipHV });
-          ctx.strokeStyle = chipBorder;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(xV, yV, chipWV, chipHV, Math.min(9, chipHV * 0.3));
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = chipName;
-          ctx.font = `700 ${fsV}px ${chipFont}`;
-          ctx.fillText(nameV, xV + 9, yV + 5 + (fsV - 10) / 2);
-          ctx.fillStyle = chipMeta;
-          ctx.font = `600 ${smallFsV}px ${chipFont}`;
-          ctx.fillText(sizeTxtV, xV + 9, yV + 5 + fsV + (smallFsV - 8) / 2 + 1);
-          ctx.globalAlpha = 1;
+          drawChip(el.id, xV, yV, chipWV, chipHV, alphaV, (g) => {
+            g.fillStyle = chipName;
+            g.font = `700 ${fsV}px ${chipFont}`;
+            g.fillText(nameV, xV + 9, yV + 5 + (fsV - 10) / 2);
+            g.fillStyle = chipMeta;
+            g.font = `600 ${smallFsV}px ${chipFont}`;
+            g.fillText(sizeTxtV, xV + 9, yV + 5 + fsV + (smallFsV - 8) / 2 + 1);
+          });
           continue;
         }
         // Paden tonen geen naam en geen maten op het canvas: alleen tijdens
@@ -3031,24 +3096,17 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
         const showEl = fits && claim(chipX, chipY, chipW, chipH, isSelEl);
         const alphaEl = fadeEl * chipAlpha(el.id, showEl);
         if (alphaEl <= 0.01) continue;
-        ctx.fillStyle = chipBg;
-        ctx.globalAlpha = alphaEl;
-        ctx.strokeStyle = chipBorder;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(chipX, chipY, chipW, chipH, Math.min(9, chipH * 0.3));
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = chipName;
-        ctx.font = `700 ${fs}px ${chipFont}`;
-        ctx.fillText(labelText, chipX + padX, chipY + padY + (fs - 10) / 2);
-        if (hasSizeLine) {
-          ctx.fillStyle = chipMeta;
-          ctx.font = `600 ${smallFs}px ${chipFont}`;
-          ctx.fillText(sizeTxtFit, chipX + padX, chipY + padY + fs + (smallFs - 8) / 2 + 1);
-        }
+        drawChip(el.id, chipX, chipY, chipW, chipH, alphaEl, (g) => {
+          g.fillStyle = chipName;
+          g.font = `700 ${fs}px ${chipFont}`;
+          g.fillText(labelText, chipX + padX, chipY + padY + (fs - 10) / 2);
+          if (hasSizeLine) {
+            g.fillStyle = chipMeta;
+            g.font = `600 ${smallFs}px ${chipFont}`;
+            g.fillText(sizeTxtFit, chipX + padX, chipY + padY + fs + (smallFs - 8) / 2 + 1);
+          }
+        });
         if (showEl) veldChipsRef.current.push({ id: el.id, x: chipX, y: chipY, w: chipW, h: chipH });
-        ctx.globalAlpha = 1;
       }
 
       // selected size label (Figma-style, below the selection's bounding box).
@@ -3308,8 +3366,10 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
               PX_PER_M
             );
             if (spots.length > 0 && pw >= 16 && ph >= 16) {
+              // één los icoon: mag niet meekrimpen met dichte beplanting
+              const previewSize = Math.max(10, size) * c.zoom;
               ctx.fillStyle = col;
-              ctx.font = `${size * c.zoom}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+              ctx.font = `${previewSize}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
               drawCropIcon(
@@ -3318,7 +3378,7 @@ gRef.current = { k: "drag", id: objHit.id, sp, origin };
                 crop?.name,
                 s0.x + pw / 2,
                 s0.y + ph / 2,
-                size * c.zoom
+                previewSize
               );
               ctx.textAlign = "left";
               ctx.textBaseline = "top";

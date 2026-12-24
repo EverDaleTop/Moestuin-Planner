@@ -16,6 +16,7 @@ dist-ssr
 # Geheime keys — nooit committen.
 .env
 .env.*
+!.env.deploy.example
 
 # Server data (accounts & gardens stay local to this machine)
 server/data

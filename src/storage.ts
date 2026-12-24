@@ -1,4 +1,4 @@
-import type { Crop, GardenElement } from "./types";
+import type { Crop, Garden, GardenElement } from "./types";
 
 export function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -25,32 +25,60 @@ export const DEFAULT_CROP_CATALOG: Crop[] = [
   { id: "bloemen", name: "Bloemen", color: "#c56fb0", rowSpacing: 0.3, plantSpacing: 0.25, sowWindow: "apr–jun", sowStart: 4, sowEnd: 6, harvestStart: 7, harvestEnd: 10, icon: "bloemen" },
   { id: "boerenkool", name: "Boerenkool", color: "#2e6b3e", rowSpacing: 0.5, plantSpacing: 0.5, sowWindow: "apr–jun", sowStart: 4, sowEnd: 6, harvestStart: 10, harvestEnd: 2, icon: "boerenkool" },
   { id: "braam", name: "Braam", color: "#6b3f6e", rowSpacing: 1.5, plantSpacing: 0.75, sowWindow: "mrt–apr", sowStart: 3, sowEnd: 4, harvestStart: 7, harvestEnd: 9, icon: "braam" },
+  { id: "broccoli", name: "Broccoli", color: "#4f8a4a", rowSpacing: 0.5, plantSpacing: 0.45, sowWindow: "mrt–jun", sowStart: 3, sowEnd: 6, harvestStart: 6, harvestEnd: 10, icon: "broccoli" },
+  { id: "cayennepeper", name: "Cayennepeper", color: "#c93a1b", rowSpacing: 0.5, plantSpacing: 0.4, sowWindow: "feb–mrt", sowStart: 2, sowEnd: 3, harvestStart: 8, harvestEnd: 10, icon: "cayennepeper" },
   { id: "chinesekool", name: "Chinese kool", color: "#7ba05a", rowSpacing: 0.4, plantSpacing: 0.35, sowWindow: "jun–aug", sowStart: 6, sowEnd: 8, harvestStart: 8, harvestEnd: 10, icon: "chinesekool" },
   { id: "courgette", name: "Courgette", color: "#5c9a4a", rowSpacing: 1.0, plantSpacing: 1.0, sowWindow: "apr–mei", sowStart: 4, sowEnd: 5, harvestStart: 7, harvestEnd: 10, icon: "courgette" },
   { id: "cucameloen", name: "Cucameloen", color: "#8fae4f", rowSpacing: 1.0, plantSpacing: 0.5, sowWindow: "apr–mei", sowStart: 4, sowEnd: 5, harvestStart: 8, harvestEnd: 10, icon: "cucameloen" },
   { id: "dille", name: "Dille", color: "#7aa85a", rowSpacing: 0.25, plantSpacing: 0.2, sowWindow: "apr–jul", sowStart: 4, sowEnd: 7, harvestStart: 6, harvestEnd: 10, icon: "dille" },
+  { id: "eikenbladsla", name: "Eikenbladsla", color: "#a8485a", rowSpacing: 0.3, plantSpacing: 0.3, sowWindow: "mrt–jul", sowStart: 3, sowEnd: 7, harvestStart: 5, harvestEnd: 10, icon: "eikenbladsla" },
   { id: "framboos", name: "Framboos", color: "#c0455f", rowSpacing: 1.5, plantSpacing: 0.5, sowWindow: "mrt–apr", sowStart: 3, sowEnd: 4, harvestStart: 6, harvestEnd: 9, icon: "framboos" },
+  { id: "ijsbergsla", name: "IJsbergsla", color: "#a3cf8a", rowSpacing: 0.3, plantSpacing: 0.3, sowWindow: "mrt–jul", sowStart: 3, sowEnd: 7, harvestStart: 6, harvestEnd: 10, icon: "ijsbergsla" },
+  { id: "jalapeno", name: "Jalapeño", color: "#2f7f58", rowSpacing: 0.5, plantSpacing: 0.4, sowWindow: "feb–mrt", sowStart: 2, sowEnd: 3, harvestStart: 7, harvestEnd: 10, icon: "jalapeno" },
   { id: "knoflook", name: "Knoflook", color: "#cfc3a5", rowSpacing: 0.25, plantSpacing: 0.1, sowWindow: "okt–nov", sowStart: 10, sowEnd: 11, harvestStart: 6, harvestEnd: 8, icon: "knoflook" },
   { id: "komkommer", name: "Komkommer", color: "#4e9b52", rowSpacing: 1.0, plantSpacing: 0.4, sowWindow: "apr–jun", sowStart: 4, sowEnd: 6, harvestStart: 7, harvestEnd: 10, icon: "komkommer" },
+  { id: "lettuce", name: "Kropsla", color: "#4caf50", rowSpacing: 0.27, plantSpacing: 0.33, sowWindow: "mrt–aug", sowStart: 3, sowEnd: 8, harvestStart: 5, harvestEnd: 10, icon: "kropsla" },
+  { id: "lollo-rossa", name: "Lollo rossa", color: "#8e3f54", rowSpacing: 0.3, plantSpacing: 0.25, sowWindow: "mrt–jul", sowStart: 3, sowEnd: 7, harvestStart: 5, harvestEnd: 10, icon: "lollo-rossa" },
   { id: "meloen", name: "Meloen", color: "#d8c15a", rowSpacing: 1.0, plantSpacing: 0.8, sowWindow: "apr–mei", sowStart: 4, sowEnd: 5, harvestStart: 8, harvestEnd: 9, icon: "meloen" },
   { id: "oregano", name: "Oregano", color: "#4a8a5a", rowSpacing: 0.3, plantSpacing: 0.25, sowWindow: "mrt–mei", sowStart: 3, sowEnd: 5, harvestStart: 6, harvestEnd: 10, icon: "oregano" },
   { id: "pepper", name: "Paprika", color: "#e1a92b", rowSpacing: 0.5, plantSpacing: 0.4, sowWindow: "feb–mrt", sowStart: 2, sowEnd: 3, harvestStart: 7, harvestEnd: 10, icon: "paprika" },
   { id: "peterselie", name: "Peterselie", color: "#3f8f4f", rowSpacing: 0.25, plantSpacing: 0.2, sowWindow: "mrt–jun", sowStart: 3, sowEnd: 6, harvestStart: 6, harvestEnd: 11, icon: "peterselie" },
   { id: "pompoen", name: "Pompoen", color: "#dd7a2f", rowSpacing: 1.5, plantSpacing: 1.0, sowWindow: "apr–mei", sowStart: 4, sowEnd: 5, harvestStart: 9, harvestEnd: 10, icon: "pompoen" },
   { id: "prei", name: "Prei", color: "#6b9b53", rowSpacing: 0.3, plantSpacing: 0.12, sowWindow: "feb–apr", sowStart: 2, sowEnd: 4, harvestStart: 9, harvestEnd: 3, icon: "prei" },
+  { id: "punt-paprika", name: "Puntpaprika", color: "#e4573a", rowSpacing: 0.5, plantSpacing: 0.4, sowWindow: "feb–mrt", sowStart: 2, sowEnd: 3, harvestStart: 7, harvestEnd: 10, icon: "punt-paprika" },
   { id: "raapstelen", name: "Raapstelen", color: "#5f9e4a", rowSpacing: 0.2, plantSpacing: 0.05, sowWindow: "mrt–aug", sowStart: 3, sowEnd: 8, harvestStart: 5, harvestEnd: 10, icon: "raapstelen" },
   { id: "rabarber", name: "Rabarber", color: "#b5524f", rowSpacing: 1.0, plantSpacing: 1.0, sowWindow: "mrt–apr", sowStart: 3, sowEnd: 4, harvestStart: 4, harvestEnd: 6, icon: "rabarber" },
+  { id: "radijs", name: "Radijs", color: "#d6456a", rowSpacing: 0.15, plantSpacing: 0.04, sowWindow: "mrt–sep", sowStart: 3, sowEnd: 9, harvestStart: 4, harvestEnd: 10, icon: "radijs" },
   { id: "rodekool", name: "Rode kool", color: "#8e4a6b", rowSpacing: 0.5, plantSpacing: 0.5, sowWindow: "mrt–mei", sowStart: 3, sowEnd: 5, harvestStart: 9, harvestEnd: 12, icon: "rodekool" },
+  { id: "romeinse-sla", name: "Romeinse sla", color: "#5c9a4a", rowSpacing: 0.3, plantSpacing: 0.3, sowWindow: "mrt–jul", sowStart: 3, sowEnd: 7, harvestStart: 6, harvestEnd: 10, icon: "romeinse-sla" },
+  { id: "rucola", name: "Rucola", color: "#5f9e4a", rowSpacing: 0.15, plantSpacing: 0.05, sowWindow: "mrt–sep", sowStart: 3, sowEnd: 9, harvestStart: 4, harvestEnd: 10, icon: "rucola" },
   { id: "salie", name: "Salie", color: "#6f8f6a", rowSpacing: 0.35, plantSpacing: 0.3, sowWindow: "mrt–mei", sowStart: 3, sowEnd: 5, harvestStart: 6, harvestEnd: 10, icon: "salie" },
-  { id: "lettuce", name: "Sla", color: "#4caf50", rowSpacing: 0.27, plantSpacing: 0.33, sowWindow: "mrt–aug", sowStart: 3, sowEnd: 8, harvestStart: 5, harvestEnd: 10, icon: "kropsla" },
   { id: "spinach", name: "Spinazie", color: "#2ecc71", rowSpacing: 0.25, plantSpacing: 0.1, sowWindow: "mrt–mei", sowStart: 3, sowEnd: 5, harvestStart: 5, harvestEnd: 8, icon: "spinazie" },
   { id: "spitskool", name: "Spitskool", color: "#86a94f", rowSpacing: 0.45, plantSpacing: 0.4, sowWindow: "feb–jun", sowStart: 2, sowEnd: 6, harvestStart: 6, harvestEnd: 11, icon: "spitskool" },
   { id: "tijm", name: "Tijm", color: "#6f8f5a", rowSpacing: 0.3, plantSpacing: 0.25, sowWindow: "mrt–mei", sowStart: 3, sowEnd: 5, harvestStart: 6, harvestEnd: 10, icon: "tijm" },
   { id: "tomato", name: "Tomaat", color: "#e74c3c", rowSpacing: 0.6, plantSpacing: 0.5, sowWindow: "feb–apr", sowStart: 2, sowEnd: 4, harvestStart: 7, harvestEnd: 10, icon: "tomaat" },
   { id: "tuinboon", name: "Tuinboon", color: "#6fae7a", rowSpacing: 0.45, plantSpacing: 0.15, sowWindow: "feb–apr", sowStart: 2, sowEnd: 4, harvestStart: 6, harvestEnd: 8, icon: "tuinboon" },
   { id: "onion", name: "Ui", color: "#d4a373", rowSpacing: 0.27, plantSpacing: 0.13, sowWindow: "mrt", sowStart: 3, sowEnd: 3, harvestStart: 8, harvestEnd: 9, icon: "ui" },
+  { id: "veldsla", name: "Veldsla", color: "#6fae5a", rowSpacing: 0.15, plantSpacing: 0.08, sowWindow: "aug–okt", sowStart: 8, sowEnd: 10, harvestStart: 10, harvestEnd: 3, icon: "veldsla" },
   { id: "carrot", name: "Wortel", color: "#e67e22", rowSpacing: 0.25, plantSpacing: 0.05, sowWindow: "mrt–jun", sowStart: 3, sowEnd: 6, harvestStart: 6, harvestEnd: 10, icon: "wortel" },
 ];
+
+/**
+ * Ruimt oude testregels op die via de vroegere gedeelde lijst in tuinen zijn
+ * beland: "Sla · Sparta" (c1), "Pompoen · Sparta" (c2) en een Radijs zonder
+ * icoon (c3). Eigen gewassen hebben altijd een ander id. Een regel die toch
+ * geplant is blijft staan, zodat een bed nooit zijn gewas kwijtraakt.
+ */
+export function cleanTestCrops(crops: Crop[], elements: GardenElement[] = []): Crop[] {
+  const isTest = (c: Crop) =>
+    c.variety === "Sparta" &&
+    ((c.id === "c1" && c.name === "Sla") || (c.id === "c2" && c.name === "Pompoen"));
+  const planted = (cropId: string) =>
+    elements.some((e) => (e.crops ?? []).some((p) => p.cropId === cropId));
+  return crops
+    .filter((c) => !isTest(c) || planted(c.id))
+    .map((c) => (c.id === "c3" && c.name === "Radijs" && !c.icon ? { ...c, icon: "radijs" } : c));
+}
 
 /**
  * Vul een lege gewassenlijst aan met de standaardgewassen, zonder iets te
@@ -61,7 +89,49 @@ export const DEFAULT_CROP_CATALOG: Crop[] = [
 export function seedCatalog(own: Crop[], pool: Crop[], tomb?: Record<string, number>): Crop[] {
   if (own.length > 0) return own;
   const dead = tomb ?? {};
-  return pool.filter((c) => dead[c.id] === undefined);
+  return cleanTestCrops(pool).filter((c) => dead[c.id] === undefined);
+}
+
+/** Versie van de standaardlijst; ophogen als `CATALOG_ADDITIONS` groeit. */
+export const CATALOG_VERSION = 2;
+
+/** Later toegevoegde standaardgewassen: versie waarin ze erbij kwamen → id's. */
+const CATALOG_ADDITIONS: Record<number, string[]> = {
+  1: [
+    "broccoli", "radijs", "eikenbladsla", "ijsbergsla",
+    "lollo-rossa", "romeinse-sla", "rucola", "veldsla",
+  ],
+  2: ["jalapeno", "cayennepeper", "punt-paprika"],
+};
+
+/** Naam zonder accenten, spaties en streepjes: "Cayenne peper" = "Cayennepeper". */
+const plainName = (s: string) =>
+  s.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Geeft een bestaande tuin eenmalig de later toegevoegde standaardgewassen.
+ * `catalogVersion` onthoudt dat dit gebeurd is, zodat een gewas dat daarna
+ * verwijderd wordt nooit terugkomt. Gewassen die er al zijn (zelfde id of naam)
+ * of eerder bewust verwijderd zijn, worden overgeslagen.
+ */
+export function topUpCatalog(g: Garden): Garden {
+  const from = g.catalogVersion ?? 0;
+  if (from >= CATALOG_VERSION) return g;
+  const own = g.cropCatalog ?? [];
+  const dead = g.deleted?.catalog ?? {};
+  const ids = new Set(own.map((c) => c.id));
+  const names = new Set(own.map((c) => plainName(c.name)));
+  const wanted = new Set(
+    Object.entries(CATALOG_ADDITIONS).flatMap(([v, list]) => (Number(v) > from ? list : []))
+  );
+  const added = DEFAULT_CROP_CATALOG.filter(
+    (c) =>
+      wanted.has(c.id) &&
+      !ids.has(c.id) &&
+      !names.has(plainName(c.name)) &&
+      dead[c.id] === undefined
+  ).map((c) => ({ ...c, updatedAt: 0 }));
+  return { ...g, catalogVersion: CATALOG_VERSION, cropCatalog: [...own, ...added] };
 }
 
 export const PX_PER_M = 100;

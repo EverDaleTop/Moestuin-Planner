@@ -8,6 +8,11 @@ import { AuthService } from "./auth.ts";
 import { createRouter } from "./routes.ts";
 import { WsHub } from "./ws.ts";
 
+// Ingebakken door scripts/build-server.mjs; bewijst na een deploy welke build draait.
+declare const __BUILD_ID__: string | undefined;
+const BUILD_ID = typeof __BUILD_ID__ === "undefined" ? "dev" : __BUILD_ID__;
+const STARTED_AT = new Date().toISOString();
+
 const currentDir =
   typeof __dirname !== "undefined"
     ? __dirname
@@ -85,6 +90,9 @@ async function main(): Promise<void> {
   const server = createServer(app);
   const ws = new WsHub(server, store, auth);
 
+  app.get("/api/version", (_req, res) => {
+    res.set("Cache-Control", "no-store").json({ build: BUILD_ID, startedAt: STARTED_AT });
+  });
   app.use(createRouter(store, auth, ws));
 
   // In production the built frontend lives in dist/ next to the server.

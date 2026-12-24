@@ -63,28 +63,26 @@ Laat `PORT` leeg; DirectAdmin/Passenger geeft die meestal zelf door. Werkt de ap
 
 ## 3. Code op de server zetten
 
-Bij voorkeur via SSH:
+Dit pakket heeft geen SSH-shell, alleen SFTP. Een script bouwt lokaal, uploadt en herstart.
+
+Eenmalig instellen:
+
+1. Maak in DirectAdmin bij **FTP Management** een apart account met een sterk wachtwoord. Kies als
+   map (custom) de Application root van de Node.js-app.
+2. Kopieer `.env.deploy.example` naar `.env.deploy` en vul gebruiker en wachtwoord in. De
+   gebruikersnaam is meestal `naam@oogstplan.nl`. Dit bestand wordt nooit gecommit.
+3. Test met `npm run deploy:check`.
+
+Daarna bij elke update:
 
 ```bash
-cd /home/GEBRUIKER/domains/JOUWDOMEIN.nl/app
-git clone https://github.com/EverDaleTop/Moestuin-Planner.git .
-npm ci
-npm run build
-npm run build:server
+npm run deploy
 ```
 
-Daarna in DirectAdmin de Node-app herstarten.
+Terugdraaien kan met `npm run deploy:rollback`. Regels en foutoplossing staan in [AGENTS.md](./AGENTS.md).
 
-Bij een update:
-
-```bash
-git pull
-npm ci
-npm run build
-npm run build:server
-```
-
-En opnieuw herstarten via DirectAdmin.
+Via GitHub kan ook: zet de secrets `DEPLOY_USER`, `DEPLOY_PASSWORD` en `VITE_GOOGLE_CLIENT_ID`
+(en zo nodig `DEPLOY_PATH`) en start de workflow **Deploy naar DirectAdmin**.
 
 ## 4. Controleren of de tabellen gemaakt zijn
 
@@ -94,7 +92,7 @@ Na de eerste start zou de app moeten loggen:
 Data: MySQL (GEBRUIKER_oogstplan)
 ```
 
-Je kunt optioneel handmatig initialiseren:
+Je kunt optioneel handmatig initialiseren (vanaf een computer die bij de database kan):
 
 ```bash
 npm run db:init

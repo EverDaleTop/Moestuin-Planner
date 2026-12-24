@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
 import type { Garden } from "./types";
 import { api } from "./api";
+import type { Theme } from "./useTheme";
+import { AuthScene } from "./AuthScene";
+import { LegalFooter } from "./LegalPage";
+import { LogoMark } from "./Logo";
+import { Navbar } from "./Navbar";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface Props {
   gardenId: string;
   token: string;
+  theme: Theme;
+  onToggleTheme: () => void;
   onJoined: (garden: Garden) => void;
   onCancel: () => void;
 }
 
-export function InviteScreen({ gardenId, token, onJoined, onCancel }: Props) {
+export function InviteScreen({ gardenId, token, theme, onToggleTheme, onJoined, onCancel }: Props) {
   const [info, setInfo] = useState<{ name: string; ownerName: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,34 +51,55 @@ export function InviteScreen({ gardenId, token, onJoined, onCancel }: Props) {
   };
 
   return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <h1><i className="fa-solid fa-carrot" style={{ color: "var(--accent)" }} /> Uitnodiging</h1>
-        {error ? (
-          <>
-            <p className="auth-sub">{error}</p>
-            <button className="btn-ghost" onClick={onCancel}>
-              Terug naar mijn tuinen
-            </button>
-          </>
-        ) : !info ? (
-          <p className="auth-sub">Uitnodiging ophalen…</p>
-        ) : (
-          <>
-            <p className="auth-sub">
-              Je bent uitgenodigd om mee te werken aan de tuin{" "}
-              <strong>“{info.name}”</strong> van <strong>{info.ownerName}</strong>.
-              Door deel te nemen kun je eraan meewerken.
-            </p>
-            <button className="btn-primary btn-block" onClick={() => void join()} disabled={busy}>
-              {busy ? "Deelnemen…" : "Deelnemen aan deze tuin"}
-            </button>
-            <button className="btn-ghost btn-block auth-cancel" onClick={onCancel}>
-              Later
-            </button>
-          </>
-        )}
-      </div>
+    <div className="auth-shell">
+      <AuthScene />
+      <Navbar
+        className="navbar-auth"
+        brand={
+          <div className="gl-brand">
+            <LogoMark className="gl-mark" />
+            <h1>oogstplan</h1>
+          </div>
+        }
+        actions={<ThemeToggle theme={theme} onToggle={onToggleTheme} />}
+      />
+      <main className="auth-wrap invite-wrap">
+        <section className="auth-card" aria-label="Uitnodiging">
+          <div className="auth-card-top">
+            <div>
+              <h3>Uitnodiging</h3>
+            </div>
+          </div>
+          {error ? (
+            <>
+              <p className="invite-text" role="alert">{error}</p>
+              <button className="btn-primary btn-block auth-submit" onClick={onCancel}>
+                Terug naar mijn tuinen
+              </button>
+            </>
+          ) : !info ? (
+            <p className="invite-text" role="status">Uitnodiging ophalen…</p>
+          ) : (
+            <>
+              <p className="invite-text">
+                <strong>{info.ownerName}</strong> nodigt je uit om mee te werken aan de tuin{" "}
+                <strong>{info.name}</strong>.
+              </p>
+              <button
+                className="btn-primary btn-block auth-submit"
+                onClick={() => void join()}
+                disabled={busy}
+              >
+                {busy ? "Deelnemen…" : "Deelnemen aan deze tuin"}
+              </button>
+              <button className="btn-ghost btn-block invite-later" onClick={onCancel}>
+                Later
+              </button>
+            </>
+          )}
+        </section>
+      </main>
+      <LegalFooter />
     </div>
   );
 }

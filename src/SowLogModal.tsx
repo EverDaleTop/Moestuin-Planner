@@ -1,10 +1,12 @@
 import type { Crop } from "./types";
 import { CropSelect } from "./Inspector";
 import { SheetModal } from "./SheetModal";
+import { DateField } from "./DateField";
 
 interface Props {
   mounted: boolean;
   open: boolean;
+  editing: boolean;
   catalog: Crop[];
   pickCrop: string;
   pickDate: string;
@@ -13,6 +15,7 @@ interface Props {
   onPickDate: (date: string) => void;
   onPickNote: (note: string) => void;
   onSubmit: () => void;
+  onDelete: () => void;
   onClose: () => void;
 }
 
@@ -23,6 +26,7 @@ interface Props {
 export function SowLogModal({
   mounted,
   open,
+  editing,
   catalog,
   pickCrop,
   pickDate,
@@ -31,6 +35,7 @@ export function SowLogModal({
   onPickDate,
   onPickNote,
   onSubmit,
+  onDelete,
   onClose,
 }: Props) {
   if (!mounted) return null;
@@ -40,11 +45,12 @@ export function SowLogModal({
       mounted={mounted}
       open={open}
       onClose={onClose}
-      ariaLabel="Zaaien loggen"
+      className="crop-modal"
+      ariaLabel={editing ? "Zaailog bewerken" : "Zaaien loggen"}
     >
         <div className="sow-modal-head">
           <h3>
-            <i className="fa-solid fa-seedling" aria-hidden="true" /> Zaaien loggen
+            {editing ? "Zaailog bewerken" : "Zaaien loggen"}
           </h3>
           <button
             type="button"
@@ -55,8 +61,8 @@ export function SowLogModal({
             <i className="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
-        <div className="sow-modal-body">
-          <div className="shop-form-grid">
+        <div className="sow-modal-body shop-edit">
+          <div className="shop-edit-pair">
             <div className="shop-form-field">
               <label>Gewas</label>
               <CropSelect
@@ -67,11 +73,7 @@ export function SowLogModal({
             </div>
             <div className="shop-form-field">
               <label>Datum</label>
-              <input
-                type="date"
-                value={pickDate}
-                onChange={(e) => onPickDate(e.target.value)}
-              />
+              <DateField value={pickDate} onChange={onPickDate} />
             </div>
           </div>
           <div className="shop-form-field">
@@ -79,18 +81,27 @@ export function SowLogModal({
             <input
               value={pickNote}
               onChange={(e) => onPickNote(e.target.value)}
-              placeholder="bijv. binnenshuis voorzaaien"
+              placeholder="Bijv. binnenshuis voorzaaien"
             />
           </div>
-          <div className="shop-form-footer">
-            <button
-              className="btn-primary"
-              onClick={onSubmit}
-              disabled={!pickDate || catalog.length === 0}
-            >
-              <i className="fa-solid fa-check" /> Opslaan
+        </div>
+        <div className="crop-modal-actions">
+          {editing && (
+            <button type="button" className="btn-ghost shop-form-delete" onClick={onDelete}>
+              Verwijderen
             </button>
-          </div>
+          )}
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Annuleren
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={onSubmit}
+            disabled={!pickDate || catalog.length === 0}
+          >
+            {editing ? "Opslaan" : "Toevoegen"}
+          </button>
         </div>
     </SheetModal>
   );

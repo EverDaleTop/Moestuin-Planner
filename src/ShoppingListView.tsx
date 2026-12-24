@@ -1,3 +1,4 @@
+import { ProductPhoto } from "./ProductPhoto";
 import { fmtEuro } from "./money";
 import { useMemo, useState } from "react";
 import type { ShoppingItem } from "./types";
@@ -132,13 +133,6 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
     closeForm();
   };
 
-  /** Verwijderen zit in het bewerkvenster: eerst dat sluiten, dan bevestigen. */
-  const askDelete = () => {
-    if (!editEntry) return;
-    setPendingDelete(editEntry);
-    closeForm();
-  };
-
   const openItems = filtered.filter((i) => !i.done);
   const doneItems = filtered.filter((i) => i.done);
 
@@ -159,7 +153,7 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
       <article key={item.id} data-flip={item.id} className={`bood-card${item.done ? " is-done" : ""}`}>
         <div className="bood-photo">
           {item.imageUrl ? (
-            <img src={item.imageUrl} alt="" loading="lazy" />
+            <ProductPhoto src={item.imageUrl} />
           ) : (
             <i
               className={`fa-solid ${item.category ? categoryByKey(item.category).icon : "fa-cart-shopping"}`}
@@ -183,19 +177,34 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
           type="button"
           className="bood-main"
           onClick={() => startEdit(item)}
-          aria-label={`${item.title} bewerken`}
+          tabIndex={-1}
         >
           <span className="bood-title">{item.title}</span>
           {meta.length > 0 && <span className="bood-meta">{meta.join(" · ")}</span>}
-          {name && (
-            <span className="bood-who">
-              <i className="fa-solid fa-user" aria-hidden="true" />
-              <span>Voor {item.assigneeId === currentUserId ? "jou" : name}</span>
-            </span>
-          )}
         </button>
+        <div className="bood-tools">
+          <button type="button" onClick={() => startEdit(item)} title="Bewerken" aria-label={`${item.title} bewerken`}>
+            <i className="fa-solid fa-pen" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="is-delete"
+            onClick={() => setPendingDelete(item)}
+            title="Verwijderen"
+            aria-label={`${item.title} verwijderen`}
+          >
+            <i className="fa-solid fa-trash" aria-hidden="true" />
+          </button>
+        </div>
         <div className="bood-foot">
-          <span className="bood-price">{total > 0 ? fmtEuro(total) : ""}</span>
+          <div className="bood-sum">
+            {total > 0 && <span className="bood-price">{fmtEuro(total)}</span>}
+            {name && (
+              <span className="bood-who" title={item.assigneeId === currentUserId ? undefined : name}>
+                Voor {item.assigneeId === currentUserId ? "jou" : name}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             className="bood-check"
@@ -245,7 +254,6 @@ export function ShoppingListView({ items, members, currentUserId, onAdd, onUpdat
         members={members}
         currentUserId={currentUserId}
         onClose={closeForm}
-        onDelete={askDelete}
         onSave={saveForm}
       />
 

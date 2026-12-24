@@ -8,6 +8,8 @@ import { LegalFooter } from "./LegalPage";
 import { LogoMark } from "./Logo";
 import { Navbar } from "./Navbar";
 import { AuthToast } from "./AuthToast";
+import { AuthScene } from "./AuthScene";
+import { SmoothHeight } from "./SmoothHeight";
 
 interface Props {
   theme: Theme;
@@ -36,7 +38,11 @@ function loadGoogleIdentity(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Google-script laden mislukt."));
+    script.onerror = () => {
+      // Weghalen, zodat een nieuwe klik het script opnieuw probeert.
+      script.remove();
+      reject(new Error("Google-script laden mislukt."));
+    };
     document.head.appendChild(script);
   });
 }
@@ -64,27 +70,6 @@ function GoogleGlyph() {
   );
 }
 
-const FEATURES = [
-  {
-    icon: "fa-solid fa-draw-polygon",
-    tint: "sow",
-    title: "Teken je tuin",
-    text: "Bedden, paden en vakken in een paar klikken op de canvas.",
-  },
-  {
-    icon: "fa-solid fa-calendar-days",
-    tint: "harvest",
-    title: "Zaai & oogst op tijd",
-    text: "Kalender met zaaivensters, meldingen en taken per gewas.",
-  },
-  {
-    icon: "fa-solid fa-users",
-    tint: "info",
-    title: "Deel & werk samen",
-    text: "Nodig anderen uit met een link en tuinier live samen.",
-  },
-];
-
 function passwordStrength(p: string): { level: "empty" | "weak" | "medium" | "strong"; label: string; tip: string } {
   if (!p) return { level: "empty", label: "Minimaal 6 tekens", tip: "" };
   if (p.length < 6) {
@@ -110,14 +95,18 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
+  /** Telt klikken om Google te laden; 0 = nog niets van Google opgehaald. */
+  const [googleAttempt, setGoogleAttempt] = useState(0);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim();
 
   // Directe Google-login via Google Identity Services. Geen Supabase Auth meer:
   // de browser krijgt een Google ID-token en de backend verifieert die.
+  // Pas na een klik laden: het script stuurt gegevens naar Google en zet een
+  // cookie. Zie ook /cookies en /privacy.
   useEffect(() => {
-    if (!googleClientId) return;
+    if (!googleClientId || googleAttempt === 0) return;
     let cancelled = false;
     let lastWidth = 0;
     let resizeTimer = 0;
@@ -187,7 +176,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
       window.clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
     };
-  }, [googleClientId, theme, onAuthed]);
+  }, [googleClientId, googleAttempt, theme, onAuthed]);
 
   const submit = async () => {
     if (busy) return;
@@ -218,6 +207,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
 
   return (
     <div className="auth-shell">
+      <AuthScene />
       <Navbar
         className="navbar-auth"
         brand={
@@ -238,38 +228,25 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
               oogst meer.
             </h2>
             <p className="auth-sub">
-              Teken je bedden, plan wat je zaait en oogst, en houd je taken bij. Alles op één plek,
-              samen met je medetuiniers.
+              Teken je bedden, plan wat je zaait en houd je taken bij, samen met je medetuiniers.
             </p>
-            <ul className="auth-feats">
-              {FEATURES.map((f) => (
-                <li key={f.title} className="auth-feat">
-                  <span className={`auth-feat-ic is-${f.tint}`} aria-hidden="true">
-                    <i className={f.icon} />
-                  </span>
-                  <span className="auth-feat-tx">
-                    <strong>{f.title}</strong>
-                    <span>{f.text}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
           </section>
 
           <section className="cal-panel auth-card" aria-label="Inloggen of account aanmaken">
             <div className="auth-card-top">
-              <LogoMark className="auth-card-mark" size={48} />
-              <div>
-                <h3>{mode === "login" ? "Welkom terug" : "Maak je account"}</h3>
-                <p>
-                  {mode === "login"
-                    ? "Log in om verder te gaan met je tuinen."
-                    : "Kies een gebruikersnaam en wachtwoord om te starten."}
-                </p>
-              </div>
+              <SmoothHeight>
+                <div key={mode} className="auth-swap">
+                  <h3>{mode === "login" ? "Welkom terug" : "Maak je account"}</h3>
+                  <p>
+                    {mode === "login"
+                      ? "Log in om verder te gaan met je tuinen."
+                      : "Kies een gebruikersnaam en wachtwoord om te starten."}
+                  </p>
+                </div>
+              </SmoothHeight>
             </div>
 
-            <div className="auth-tabs" role="tablist" aria-label="Inloggen of registreren">
+            <div className={`auth-tabs is-${mode}`} role="tablist" aria-label="Inloggen of registreren">
               <button
                 type="button"
                 role="tab"
@@ -277,7 +254,6 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
                 className={`auth-tab${mode === "login" ? " is-active" : ""}`}
                 onClick={() => switchMode("login")}
               >
-                <i className="fa-solid fa-right-to-bracket" aria-hidden />
                 Inloggen
               </button>
               <button
@@ -287,8 +263,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
                 className={`auth-tab${mode === "register" ? " is-active" : ""}`}
                 onClick={() => switchMode("register")}
               >
-                <i className="fa-solid fa-user-plus" aria-hidden />
-                Aanmelden
+                Account maken
               </button>
             </div>
 
@@ -304,15 +279,18 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
                 tabIndex={googleReady ? -1 : 0}
                 onClick={() => {
                   if (!googleClientId) setError("Google-login is niet ingesteld.");
-                  else if (!googleReady) setError("Google-login wordt nog geladen. Probeer het zo opnieuw.");
+                  else if (!googleReady) {
+                    setGoogleError(null);
+                    setGoogleAttempt((n) => n + 1);
+                  }
                 }}
               >
                 <GoogleGlyph />
-                <span>Doorgaan met Google</span>
+                <span>{googleReady ? "Klik nog een keer om in te loggen" : "Doorgaan met Google"}</span>
               </button>
               <div ref={googleBtnRef} className="btn-google-render" />
-              {(googleClientId && !googleReady && !googleError) || googleBusy ? (
-                <span className="btn-google-loading">
+              {(googleAttempt > 0 && !googleReady && !googleError) || googleBusy ? (
+                <span className="btn-google-loading" role="status">
                   {googleBusy ? "Bezig met Google…" : "Google laden…"}
                 </span>
               ) : null}
@@ -330,7 +308,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
             )}
 
             <div className="auth-divider" aria-hidden="true">
-              <span>of met e-mail</span>
+              <span>of met je gebruikersnaam</span>
             </div>
 
             <form
@@ -379,28 +357,30 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
                 </span>
               </div>
 
-              {mode === "login" ? (
-                <label className="auth-remember">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                  />
-                  <span>Onthoud mij op dit apparaat</span>
-                </label>
-              ) : (
-                <div className={`auth-strength is-${strength.level}`} aria-live="polite">
-                  <div className="auth-strength-bars" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
+              <SmoothHeight>
+                {mode === "login" ? (
+                  <label className="auth-remember auth-swap">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    <span>Onthoud mij op dit apparaat</span>
+                  </label>
+                ) : (
+                  <div className={`auth-strength auth-swap is-${strength.level}`} aria-live="polite">
+                    <div className="auth-strength-bars" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                    <div className="auth-strength-info">
+                      <span className="auth-strength-label">{strength.label}</span>
+                      {strength.tip && <span className="auth-strength-tip">{strength.tip}</span>}
+                    </div>
                   </div>
-                  <div className="auth-strength-info">
-                    <span className="auth-strength-label">{strength.label}</span>
-                    {strength.tip && <span className="auth-strength-tip">{strength.tip}</span>}
-                  </div>
-                </div>
-              )}
+                )}
+              </SmoothHeight>
 
               {createPortal(
                 <div className="auth-toast-stack">
@@ -414,33 +394,11 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
                 {busy ? (
                   <i className="fa-solid fa-circle-notch fa-spin" aria-label="Bezig" />
                 ) : mode === "login" ? (
-                  <>
-                    <i className="fa-solid fa-right-to-bracket" aria-hidden /> Inloggen
-                  </>
+                  "Inloggen"
                 ) : (
-                  <>
-                    <i className="fa-solid fa-user-plus" aria-hidden /> Account aanmaken
-                  </>
+                  "Account maken"
                 )}
               </button>
-
-              <p className="auth-switch">
-                {mode === "login" ? (
-                  <>
-                    Nog geen account?{" "}
-                    <button type="button" onClick={() => switchMode("register")}>
-                      Maak er een aan
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Al een account?{" "}
-                    <button type="button" onClick={() => switchMode("login")}>
-                      Log in
-                    </button>
-                  </>
-                )}
-              </p>
             </form>
           </section>
         </div>

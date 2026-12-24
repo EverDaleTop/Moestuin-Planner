@@ -1,0 +1,247 @@
+/* Privacy, voorwaarden en cookies. Alles hangt onder .legal-doc, zodat andere
+   pagina's die de algemene .legal-*-stijlen gebruiken niet meeveranderen. */
+.legal-doc {
+  flex: 1 0 auto;
+  /* Zelfde breedte als .app-navbar, zodat de randen gelijk lopen. */
+  width: calc(100% - 32px);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 48px 0 72px;
+  box-sizing: border-box;
+}
+
+/* ---------- Wisselen tussen de pagina's ---------- */
+.legal-tabs {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.legal-tabs a {
+  min-height: 40px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.legal-tabs a:hover { background: var(--sow-tint); color: var(--primary); }
+.legal-tabs a[aria-current] { background: var(--primary); color: var(--on-primary); }
+
+/* ---------- Kop en samenvatting ---------- */
+.legal-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap; }
+.legal-doc .legal-updated { font-size: 15px; }
+
+/* In het kort: losse tegels, zoals op Profiel en Oogst */
+.legal-summary {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.legal-summary li {
+  padding: 20px 22px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow);
+}
+.legal-summary strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--primary);
+}
+.legal-summary span { display: block; margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--ink-soft); }
+@media (max-width: 1000px) {
+  .legal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Inhoudsopgave ---------- */
+.legal-columns {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+.legal-toc { position: sticky; top: 96px; max-height: calc(100vh - 120px); overflow-y: auto; }
+.legal-toc p { margin: 0 0 8px; padding-left: 12px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.legal-toc-list { margin: 0; padding: 0; list-style: none; }
+.legal-toc-list a {
+  display: block;
+  padding: 7px 12px;
+  border-radius: 10px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.legal-toc-list a:hover { color: var(--primary); }
+.legal-toc-list a[aria-current] { background: var(--surface); color: var(--primary); font-weight: 700; }
+
+.legal-toc-mobile { display: none; }
+
+.legal-doc a:focus-visible,
+.legal-toc-mobile summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.legal-toc-list a:focus-visible { outline-offset: -2px; }
+
+/* ---------- Tekst ---------- */
+.legal-body {
+  min-width: 0;
+  padding: 36px 40px 40px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+}
+.legal-body .legal-intro { margin: 0; font-size: 19px; line-height: 1.6; }
+.legal-body .legal-section {
+  margin-top: 36px;
+  padding-top: 36px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 60px;
+}
+.legal-body .legal-section h2 { margin-bottom: 14px; font-size: 24px; color: var(--ink); }
+.legal-num { color: var(--primary); }
+.legal-body .legal-section h3 { margin: 26px 0 8px; font-size: 16px; }
+.legal-body .legal-section h2 + h3 { margin-top: 0; }
+.legal-body .legal-section p,
+.legal-body .legal-list { font-size: 17px; line-height: 1.7; }
+.legal-body .legal-list { gap: 10px; }
+.legal-body .legal-list li::marker { color: var(--primary); }
+.legal-body .legal-list strong { color: var(--ink); }
+.legal-body .legal-section .legal-note { margin-top: 12px; font-size: 14px; }
+
+/* Afsluiter in dezelfde kaart: een lijn erboven, net als bij de onderdelen. */
+.legal-body .legal-contact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+  margin-top: 36px;
+  padding: 36px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.legal-contact h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--primary);
+}
+.legal-body .legal-contact p { font-size: 17px; line-height: 1.5; }
+.legal-contact a.legal-mail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  box-sizing: border-box;
+  border-radius: var(--radius-s);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+.legal-contact a.legal-mail:hover { background: color-mix(in srgb, var(--primary) 88%, var(--ink)); }
+
+/* ---------- Overzicht van lokale opslag ---------- */
+.legal-storage { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+.legal-storage th,
+.legal-storage td {
+  padding: 14px 20px 14px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+.legal-storage thead th { padding-top: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+.legal-storage tbody th { width: 34%; font-weight: 700; color: var(--ink); }
+.legal-storage tr > :last-child { padding-right: 0; }
+.legal-section .legal-storage code {
+  display: block;
+  margin-top: 3px;
+  padding: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .legal-toc { display: none; }
+  .legal-columns { display: block; margin-top: 32px; }
+  .legal-toc-mobile {
+    display: block;
+    margin-top: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+  }
+  .legal-toc-mobile summary {
+    min-height: 52px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+  .legal-toc-mobile summary::-webkit-details-marker { display: none; }
+  .legal-toc-mobile summary i { font-size: 13px; color: var(--primary); }
+  .legal-toc-mobile[open] summary i { transform: rotate(180deg); }
+  .legal-toc-mobile .legal-toc-list { padding: 0 8px 10px; }
+  .legal-toc-mobile .legal-toc-list a { padding: 11px 12px; font-size: 16px; }
+}
+
+@media (max-width: 600px) {
+  .legal-doc { padding: 28px 0 48px; }
+  .legal-body { padding: 24px 20px; }
+  .legal-body .legal-section p,
+  .legal-body .legal-list { font-size: 16px; line-height: 1.65; }
+  .legal-tabs { width: 100%; box-sizing: border-box; }
+  .legal-tabs a { flex: 1 1 auto; min-height: 44px; padding: 0 8px; }
+  .legal-summary { margin-top: 20px; grid-template-columns: 1fr; gap: 10px; }
+  .legal-summary li { padding: 16px 20px 18px; }
+  .legal-summary span { margin-top: 4px; }
+  .legal-body :is(.legal-section, .legal-contact) { margin-top: 28px; padding-top: 28px; }
+  .legal-contact a.legal-mail { width: 100%; }
+  .legal-body .legal-section h2 { font-size: 22px; }
+
+  /* Tabel wordt een gewone lijst: niets valt buiten beeld. */
+  .legal-storage,
+  .legal-storage tbody,
+  .legal-storage tr,
+  .legal-storage tbody th,
+  .legal-storage td { display: block; width: auto; }
+  .legal-storage thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .legal-storage tr { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .legal-storage tbody th,
+  .legal-storage td { padding: 0; border: 0; }
+  .legal-storage td { margin-top: 6px; }
+  .legal-kept::before { content: "Bewaard: "; font-weight: 700; color: var(--ink); }
+}

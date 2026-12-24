@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: deploy-host
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -29,41 +29,10 @@ jobs:
       - name: Installeren
         run: npm ci
 
-      - name: Frontend bouwen
-        run: npm run build
+      - name: Bouwen, uploaden, herstarten en controleren
+        run: npm run deploy
         env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
-
-      - name: Server bouwen
-        run: npm run build:server
-
-      - name: Deployen via SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          APP_PATH: ${{ secrets.APP_PATH }}
-        run: |
-          set -euo pipefail
-          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY APP_PATH; do
-            if [ -z "${!name:-}" ]; then
-              echo "GitHub secret $name ontbreekt" >&2
-              exit 1
-            fi
-          done
-          PORT="${SSH_PORT:-22}"
-
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-          tar -czf /tmp/oogstplan-deploy.tgz dist build package.json package-lock.json
-          scp -P "$PORT" -i ~/.ssh/deploy_key \
-            -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            /tmp/oogstplan-deploy.tgz "$SSH_USER@$SSH_HOST:~/oogstplan-deploy.tgz"
-
-          ssh -p "$PORT" -i ~/.ssh/deploy_key \
-            -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            "$SSH_USER@$SSH_HOST" \
-            "set -e; cd '$APP_PATH'; tar -xzf ~/oogstplan-deploy.tgz; rm -f ~/oogstplan-deploy.tgz; npm ci --omit=dev --no-audit --no-fund; mkdir -p tmp; touch tmp/restart.txt"

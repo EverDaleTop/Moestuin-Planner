@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { Garden } from "../src/types.ts";
-import { id, DEFAULT_CROP_CATALOG } from "../src/storage.ts";
+import { id, CATALOG_VERSION, DEFAULT_CROP_CATALOG } from "../src/storage.ts";
 import { mergeCatalog, mergeGarden, normalizeCrop, normalizeGarden } from "../src/sync.ts";
 import type { DataStore } from "./db.ts";
 import type { AuthService } from "./auth.ts";
@@ -251,6 +251,7 @@ export function createRouter(store: DataStore, auth: AuthService, ws: WsHub): Ro
       // Nieuwe tuin begint met de standaardlijst als eigen kopie; daarna is
       // hij per tuin aan te passen zonder andere tuinen te raken.
       cropCatalog: DEFAULT_CROP_CATALOG.map(normalizeCrop),
+      catalogVersion: CATALOG_VERSION,
       harvests: [],
       sowings: [],
       expenses: [],

@@ -1,7 +1,7 @@
 import { freeLabel } from "./elementNames";
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { AppData, Crop, Garden, GardenElement, CropAssignment, HarvestEntry, SowingEntry, Expense, Income, ShoppingItem, TodoItem, GardenObjectKey, GaasData, User } from "./types";
-import { id, findFreeCropArea, roundM, PX_PER_M, dedupeCatalog, DEFAULT_CROP_CATALOG, seedCatalog } from "./storage";
+import { id, findFreeCropArea, roundM, PX_PER_M, cleanTestCrops, dedupeCatalog, DEFAULT_CROP_CATALOG, seedCatalog, topUpCatalog } from "./storage";
 import {
   mergeCropAssignments,
   mergeGarden,
@@ -18,11 +18,18 @@ import { GardenList } from "./GardenList";
 import { InviteScreen } from "./InviteScreen";
 import { GardenEditor } from "./GardenEditor";
 import { ProfilePage } from "./ProfilePage";
+import { LegalPage } from "./LegalPage";
+import { UpdatesPage } from "./UpdatesPage";
+import { gardenPath, isEditorTab, parseRoute, PROFILE_PATH, type EditorTab } from "./routes";
+import { goBack, navigate, redirect, usePath } from "./navigation";
+import { usePageMeta } from "./pageMeta";
+import { preloadCropIcons } from "./gpu/GpuCanvas";
 import { AuthScreen } from "./AuthScreen";
 import { useTheme } from "./useTheme";
 import { objectDef } from "./gardenObjects";
 import { lineTotal } from "./shopping";
 import { guessCategory } from "./expenseCategories";
+import { clearPhotos } from "./photoCache";
 import "./App.css";
 
 interface InviteTarget {
@@ -59,7 +66,9 @@ function readGardensCache(): GardensCache | null {
         ...g,
         // Alleen een eigen lijst uit de cache gebruiken; oude caches hadden er
         // geen. De server vult die bij de eerste sync met de bestaande lijst.
-        cropCatalog: Array.isArray(g.cropCatalog) ? dedupeCatalog(g.cropCatalog) : [],
+        cropCatalog: Array.isArray(g.cropCatalog)
+          ? cleanTestCrops(dedupeCatalog(g.cropCatalog), g.elements)
+          : [],
       })),
     };
   } catch {
@@ -68,6 +77,8 @@ function readGardensCache(): GardensCache | null {
 }
 
 function writeGardensCache(snap: GardensCache): void {
+  // Na uitloggen (ook in een ander tabblad) nooit alsnog een kopie wegschrijven.
+  if (!getToken()) return;
   try {
     localStorage.setItem(GARDENS_CACHE_KEY, JSON.stringify(snap));
   } catch {
@@ -92,6 +103,7 @@ function writeGardensCache(snap: GardensCache): void {
 }
 
 function clearGardensCache(): void {
+  clearPhotos();
   try {
     localStorage.removeItem(GARDENS_CACHE_KEY);
   } catch {
@@ -99,7 +111,7 @@ function clearGardensCache(): void {
 }
 
 const LAST_GARDEN_KEY = "mp_last_garden";
-const PROFILE_OPEN_KEY = "mp_profile_open";
+const EDITOR_TAB_KEY = "mp_editor_tab";
 
 function readLastGarden(): string | null {
   try {
@@ -118,21 +130,29 @@ function writeLastGarden(gardenId: string | null): void {
   }
 }
 
-function readProfileOpen(): boolean {
+/** Het tabblad waarmee een tuin vanuit het overzicht opent. */
+function readEditorTab(): EditorTab {
   try {
-    return localStorage.getItem(PROFILE_OPEN_KEY) === "1";
+    const saved = localStorage.getItem(EDITOR_TAB_KEY);
+    return isEditorTab(saved) ? saved : "canvas";
   } catch {
-    return false;
+    return "canvas";
   }
 }
 
-function writeProfileOpen(open: boolean): void {
+function writeEditorTab(tab: EditorTab): void {
   try {
-    if (open) localStorage.setItem(PROFILE_OPEN_KEY, "1");
-    else localStorage.removeItem(PROFILE_OPEN_KEY);
+    localStorage.setItem(EDITOR_TAB_KEY, tab);
   } catch {
     // privaatmodus o.i.d.: gewoon niet onthouden
   }
+}
+
+/** Bij het starten op `/` verder waar je was. Aanroepen vóór de eerste render. */
+export function restoreLastGarden(): void {
+  if (window.location.pathname !== "/" || !getToken()) return;
+  const last = readLastGarden();
+  if (last) redirect(gardenPath(last, readEditorTab()));
 }
 
 function parseInvite(): InviteTarget | null {
@@ -165,13 +185,11 @@ export default function App() {
   const [userNames, setUserNames] = useState<Record<string, string>>(
     () => initialCache?.userNames ?? {}
   );
-  const [activeId, setActiveId] = useState<string | null>(() => readLastGarden());
-  /** tuin openen: ook animeren als je direct in een tuin binnenkomt */
-  const [animateGardenIn, setAnimateGardenIn] = useState(() => readLastGarden() !== null);
-  /** Overzicht infaden bij terugkeer uit een tuin of profiel, niet na het inloggen. */
-  const [animateListIn, setAnimateListIn] = useState(false);
-  /** Profielpagina open (werkt vanaf lijst én editor; terugkeer herstelt de vorige plek). */
-  const [profileOpen, setProfileOpen] = useState(() => readProfileOpen());
+  // De URL bepaalt welk scherm open is; er is geen aparte state die kan afwijken.
+  const path = usePath();
+  const route = parseRoute(path);
+  const activeId = route.kind === "garden" ? route.gardenId : null;
+  const editorTab = route.kind === "garden" ? route.tab : null;
   const [presence, setPresence] = useState(0);
   const [presenceMembers, setPresenceMembers] = useState<PresenceMember[]>([]);
   const [livePreview, setLivePreview] = useState<{ gardenId: string; preview: PreviewPayload } | null>(null);
@@ -238,7 +256,10 @@ export default function App() {
   // ----- authentication / boot -----
   const loadList = useCallback(async () => {
     try {
+      const token = getToken();
       const res: MeResponse = await api.me();
+      // Intussen uitgelogd of van account gewisseld: antwoord negeren.
+      if (getToken() !== token) return;
       setUser(res.user);
       setUserNames(res.userNames);
       const fetched = res.gardens.map((g) =>
@@ -248,10 +269,13 @@ export default function App() {
       // standaardgewassen terug. De serverstand blijft de basis, zodat de
       // sync-engine de reparatie vanzelf opslaat.
       const pool = res.cropCatalog?.length ? res.cropCatalog : DEFAULT_CROP_CATALOG;
-      const repaired = fetched.map((g) => ({
-        ...g,
-        cropCatalog: seedCatalog(g.cropCatalog ?? [], pool, g.deleted?.catalog),
-      }));
+      // Daarna krijgt elke tuin eenmalig de later toegevoegde standaardgewassen.
+      const repaired = fetched.map((g) =>
+        topUpCatalog({
+          ...g,
+          cropCatalog: seedCatalog(g.cropCatalog ?? [], pool, g.deleted?.catalog),
+        })
+      );
       // Lokaal werk dat nog onderweg is nooit weggooien: voeg samen met de
       // serverstand. Zonder lokale wijzigingen is dit een rechte overname.
       const localGardens = dataRef.current.gardens;
@@ -280,12 +304,16 @@ export default function App() {
 
   useEffect(() => {
     const off = onUnauthorized(() => {
-      setUser(null);
       realtime.disconnect();
-      setData({ gardens: [] });
-      setUserNames({});
-      // Cache bewaren: bij opnieuw inloggen kan de lijst direct getoond
-      // worden terwijl de server op de achtergrond ververst.
+      navigate(window.location.pathname, {
+        update: () => {
+          setUser(null);
+          setData({ gardens: [] });
+          setUserNames({});
+        },
+      });
+      // Sessie verlopen, niet zelf uitgelogd: de cache blijft staan, want er
+      // kan nog werk in zitten dat de server niet heeft.
     });
     if (!getToken()) {
       setBooted(true);
@@ -302,7 +330,14 @@ export default function App() {
 
   const handleAuthed = useCallback(async (u: User, token: string) => {
     setToken(token);
-    setAnimateListIn(false);
+    // Met dezelfde overgang als elke andere paginawissel.
+    const enter = () =>
+      navigate(window.location.pathname, {
+        update: () => {
+          setUser(u);
+          setBooted(true);
+        },
+      });
     // Matching cache van dezelfde gebruiker: meteen tuinen tonen, daarna
     // pas op de achtergrond verversen.
     const cached = readGardensCache();
@@ -323,30 +358,63 @@ export default function App() {
       ]);
       // Sessie intussen geweigerd: op het inlogscherm blijven.
       if (getToken() !== token) return;
-      setUser(u);
-      setBooted(true);
+      enter();
       return;
     }
-    setUser(u);
-    setBooted(true);
+    enter();
     void reloadList();
   }, [reloadList]);
 
-  const logout = useCallback(async () => {
+  /** Sessie beëindigen en alles van deze gebruiker uit de browser wissen. */
+  const endSession = useCallback(async () => {
     try {
       await api.logout();
     } catch {
       // Sessie kan al verlopen/verwijderd zijn (bv. na account verwijderen).
     }
     realtime.disconnect();
-    setUser(null);
-    setActiveId(null);
-    setProfileOpen(false);
-    setData({ gardens: [] });
-    setUserNames({});
-    // Cache bewaren: bij opnieuw inloggen met dezelfde gebruiker staat de
-    // tuinenlijst er meteen, terwijl de server op de achtergrond ververst.
+    writeLastGarden(null);
+    navigate("/", {
+      replace: true,
+      update: () => {
+        setUser(null);
+        setData({ gardens: [] });
+        setUserNames({});
+      },
+    });
+    for (const t of pushTimerRef.current.values()) window.clearTimeout(t);
+    pushTimerRef.current.clear();
+    baseRef.current.clear();
+    undoStack.current = [];
+    redoStack.current = [];
+    clearGardensCache();
   }, []);
+
+  const logout = useCallback(async () => {
+    // Uitloggen wist de lokale kopie, dus eerst opslaan wat de server nog niet heeft.
+    const unsaved = dataRef.current.gardens.filter((g) => {
+      const base = baseRef.current.get(g.id);
+      return !base || stableStringify(g) !== stableStringify(base);
+    });
+    if (unsaved.length > 0) {
+      const saved = await Promise.race([
+        Promise.all(unsaved.map((g) => api.putGarden(g))).then(
+          () => true,
+          () => false
+        ),
+        new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 5000)),
+      ]);
+      if (
+        !saved &&
+        !window.confirm(
+          "Je laatste wijzigingen konden niet worden opgeslagen. Als je nu uitlogt, ben je ze kwijt. Toch uitloggen?"
+        )
+      ) {
+        return;
+      }
+    }
+    await endSession();
+  }, [endSession]);
 
   const handleProfileUpdated = useCallback((u: User) => {
     setUser(u);
@@ -522,7 +590,7 @@ export default function App() {
       } else if (msg.type === "kicked") {
         // toegang ingetrokken terwijl je meekeek: terug naar de lijst.
         // Het herladen regelt het terugkeer-effect hieronder.
-        setActiveId((a) => (a === msg.gardenId ? null : a));
+        if (activeGardenRef.current === msg.gardenId) navigate("/", { replace: true });
         setPresence(0);
         setPresenceMembers([]);
       }
@@ -547,20 +615,30 @@ export default function App() {
 
   // Onthoud de geopende tuin, en vergeet hem zodra je teruggaat naar de lijst.
   useEffect(() => {
-    writeLastGarden(activeId);
-  }, [activeId]);
+    if (activeId) writeLastGarden(activeId);
+    else if (user && path === "/") writeLastGarden(null);
+  }, [activeId, path, user]);
 
-  // Onthoud of de profielpagina open stond, zodat een refresh daar blijft.
   useEffect(() => {
-    writeProfileOpen(profileOpen);
-  }, [profileOpen]);
+    if (editorTab) writeEditorTab(editorTab);
+  }, [editorTab]);
 
-  // Een herstelde tuin die niet (meer) in je account zit mag niet blijven hangen.
-  // `booted` zorgt dat dit pas ná het laden van de tuinlijst gechecked wordt.
+  // Een tuin die niet (meer) in je account zit: naar het overzicht. Pas als de
+  // lijst geladen is, want een gedeelde tuin kan nog ontbreken in de cache.
   useEffect(() => {
-    if (!booted || !activeId) return;
-    if (!data.gardens.some((g) => g.id === activeId)) setActiveId(null);
-  }, [booted, data.gardens, activeId]);
+    if (!user || listLoading || !activeId) return;
+    if (!data.gardens.some((g) => g.id === activeId)) redirect("/");
+  }, [user, listLoading, data.gardens, activeId]);
+
+  // Iconen alvast laden, zodat het canvas ze meteen in het eerste beeld tekent.
+  useEffect(() => {
+    const icons = new Set<string | undefined>();
+    for (const g of data.gardens) {
+      const byId = new Map((g.cropCatalog ?? []).map((c) => [c.id, c.icon]));
+      for (const e of g.elements) for (const c of e.crops) icons.add(byId.get(c.cropId));
+    }
+    preloadCropIcons(icons);
+  }, [data.gardens]);
 
   // Re-fetch the list when returning to it, so newly shared gardens (and name
   // changes from others) appear. Alleen bij een echte terugkeer (editor ->
@@ -635,11 +713,10 @@ export default function App() {
 
   const garden = data.gardens.find((g) => g.id === activeId) ?? null;
 
-  /** Open de editor zonder de tuinenlijst eerst weg te halen: de lijst blijft
-   *  staan tot het canvas zijn eerste frame heeft getekend. */
+  usePageMeta(route, garden?.name);
+
   const openGarden = useCallback((gardenId: string) => {
-    setAnimateGardenIn(true);
-    setActiveId(gardenId);
+    navigate(gardenPath(gardenId, readEditorTab()));
   }, []);
 
   /** Gewassenlijst van de actieve tuin (elke tuin heeft er één). */
@@ -663,8 +740,9 @@ export default function App() {
       // Als de server een lege lijst teruggaf, is de ruwe stand de basis zodat
       // de sync-engine de aangevulde lijst meteen omhoog stuurt.
       baseRef.current.set(raw.id, norm.cropCatalog.length === (raw.cropCatalog?.length ?? 0) ? norm : raw);
-      setData((prev) => ({ ...prev, gardens: [...prev.gardens, norm] }));
-      setActiveId(norm.id);
+      navigate(gardenPath(norm.id, readEditorTab()), {
+        update: () => setData((prev) => ({ ...prev, gardens: [...prev.gardens, norm] })),
+      });
     } catch {
       // keep UI quiet; the list refresh picks up server state
     }
@@ -678,8 +756,9 @@ export default function App() {
       window.clearTimeout(t);
       pushTimerRef.current.delete(gId);
     }
-    mutate((d) => ({ ...d, gardens: d.gardens.filter((g) => g.id !== gId) }));
-    setActiveId((a) => (a === gId ? null : a));
+    const remove = () => mutate((d) => ({ ...d, gardens: d.gardens.filter((g) => g.id !== gId) }));
+    if (activeGardenRef.current === gId) navigate("/", { replace: true, update: remove });
+    else remove();
   }, [mutate]);
 
   const unshareGarden = useCallback(async (gardenId: string, userId: string) => {
@@ -710,21 +789,23 @@ export default function App() {
   /** Join via invite link, then open the garden and clean the URL. */
   const handleInviteJoined = useCallback(
     (g: Garden) => {
-      setInvite(null);
-      setProfileOpen(false);
-      window.history.replaceState({}, "", "/");
       const norm = normalizeGarden(g);
       baseRef.current.set(norm.id, norm);
-      setData((prev) => {
-        const exists = prev.gardens.some((x) => x.id === norm.id);
-        return {
-          ...prev,
-          gardens: exists
-            ? prev.gardens.map((x) => (x.id === norm.id ? mergeGarden(x, norm, "b") : x))
-            : [...prev.gardens, norm],
-        };
+      navigate(gardenPath(norm.id), {
+        replace: true,
+        update: () => {
+          setInvite(null);
+          setData((prev) => {
+            const exists = prev.gardens.some((x) => x.id === norm.id);
+            return {
+              ...prev,
+              gardens: exists
+                ? prev.gardens.map((x) => (x.id === norm.id ? mergeGarden(x, norm, "b") : x))
+                : [...prev.gardens, norm],
+            };
+          });
+        },
       });
-      setActiveId(norm.id);
     },
     []
   );
@@ -1336,6 +1417,24 @@ const removeShopping = useCallback(
     [addExpense, data.gardens, removeExpense],
   );
 
+  const openProfile = () => navigate(PROFILE_PATH);
+
+  // Pagina's met een eigen adres. De app eromheen blijft draaien.
+  if (route.kind === "legal") {
+    return <LegalPage page={route.page} theme={theme} onToggleTheme={toggleTheme} />;
+  }
+  if (route.kind === "updates") {
+    return (
+      <UpdatesPage
+        username={user?.username ?? null}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onLogout={logout}
+        onOpenProfile={openProfile}
+      />
+    );
+  }
+
   if (!booted && !user) return null;
 
   if (!user) {
@@ -1349,27 +1448,25 @@ const removeShopping = useCallback(
       <InviteScreen
         gardenId={invite.gardenId}
         token={invite.token}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onJoined={handleInviteJoined}
-        onCancel={() => {
-          setInvite(null);
-          window.history.replaceState({}, "", "/");
-        }}
+        onCancel={() => navigate("/", { replace: true, update: () => setInvite(null) })}
       />
     );
   }
 
-  if (profileOpen) {
+  if (route.kind === "profile") {
     return (
       <ProfilePage
         user={user}
+        gardenCount={listLoading && data.gardens.length === 0 ? null : data.gardens.length}
         theme={theme}
         onToggleTheme={toggleTheme}
-        onBack={() => {
-          setAnimateListIn(true);
-          setProfileOpen(false);
-        }}
+        onBack={() => goBack("/")}
         onLogout={logout}
-        onOpenProfile={() => setProfileOpen(true)}
+        onAccountDeleted={endSession}
+        onOpenProfile={openProfile}
         onProfileUpdated={handleProfileUpdated}
       />
     );
@@ -1388,36 +1485,34 @@ const removeShopping = useCallback(
       onUnshare={unshareGarden}
       onGardenUpdated={onGardenUpdated}
       onLogout={logout}
-      onOpenProfile={() => setProfileOpen(true)}
+      onOpenProfile={openProfile}
       loading={listLoading}
-      animateIn={animateListIn}
     />
   );
 
-  if (!garden) return listScreen;
+  if (!garden || !editorTab) return listScreen;
 
   return (
       <GardenEditor
+      key={garden.id}
       garden={garden}
+      tab={editorTab}
+      onTabChange={(tab) => navigate(gardenPath(garden.id, tab))}
       catalog={cropCatalog}
       theme={theme}
       onToggleTheme={toggleTheme}
-      animateIn={animateGardenIn}
       presence={presence}
       presenceMembers={presenceMembers}
       currentUserId={user.id}
       userNames={userNames}
       username={user.username}
       onLogout={logout}
-      onOpenProfile={() => setProfileOpen(true)}
+      onOpenProfile={openProfile}
       onUnshareMember={(userId) => unshareGarden(garden.id, userId)}
       onNameChange={(name) => updateGarden(garden.id, (g) => ({ ...g, name, updatedAt: syncNow() }))}
       onGardenUpdated={onGardenUpdated}
       onDeleteGarden={() => deleteGarden(garden.id)}
-      onBack={() => {
-        setAnimateListIn(true);
-        setActiveId(null);
-      }}
+      onBack={() => navigate("/")}
       onAddFrame={(type, x, y, w, h) => addElementAt(garden.id, type, x, y, w, h)}
       onAddObject={(key, x, y, gaas) => addObject(garden.id, key, x, y, gaas)}
       onUpdateElement={(eId, patch) => updateElement(garden.id, eId, patch)}

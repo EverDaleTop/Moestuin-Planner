@@ -12,4 +12,4 @@ export const LEGAL_INFO = {
   website: "https://oogstplan.nl",
 } as const;
 
-export const LEGAL_UPDATED = "16 november 2026";
+export const LEGAL_UPDATED = "24 december 2026";

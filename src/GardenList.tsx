@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Garden, User } from "./types";
+import type { GaasPin, Garden, GardenElement, User } from "./types";
 import type { Theme } from "./useTheme";
 import { SidebarThemeRow } from "./ThemeToggle";
 import { ConfirmModal } from "./ConfirmModal";
@@ -7,6 +7,7 @@ import { UserMenu } from "./UserMenu";
 import { LogoMark } from "./Logo";
 import { Navbar } from "./Navbar";
 import { LegalFooter } from "./LegalPage";
+import { PageLand } from "./PageLand";
 import { ShareModal } from "./ShareModal";
 import { useCollapseForm } from "./useCollapseForm";
 import { api, inviteUrl } from "./api";
@@ -26,8 +27,6 @@ interface Props {
   onLogout: () => void;
   onOpenProfile: () => void;
   loading?: boolean;
-  /** infaden bij terugkeer vanuit een tuin of profiel */
-  animateIn?: boolean;
 }
 
 const CARD_ICONS = [
@@ -66,7 +65,6 @@ export function GardenList({
   onLogout,
   onOpenProfile,
   loading = false,
-  animateIn = false,
 }: Props) {
   const [name, setName] = useState("");
   const [query] = useState("");
@@ -263,10 +261,10 @@ export function GardenList({
         </nav>
       </aside>
       <div className="gl-wrap" aria-busy={loading || undefined}>
-        <div className={`gl-content${animateIn ? " is-entering" : ""}`}>
+        <div className="gl-content">
         <section className="gl-hero">
           <div className="gl-hero-text">
-            <h2>
+            <h2 className="oogst-title">
               Hoi {firstName} <i className="fa-solid fa-seedling gl-wave" aria-hidden="true" />
             </h2>
             <p>Kies een tuintje om verder te gaan, of begin een nieuwe.</p>
@@ -381,7 +379,9 @@ export function GardenList({
           />
         )}
         </div>
-        <LegalFooter />
+        <PageLand>
+          <LegalFooter />
+        </PageLand>
       </div>
       <ConfirmModal
         open={confirmGarden !== null}
@@ -423,43 +423,103 @@ export function GardenList({
   );
 }
 
-const MAP_LAYER = { veld: 0, path: 1, bed: 2, object: 3 };
-
-/** Mini-plattegrond van de echte tuinindeling. */
+/** Mini-plattegrond van de tuin, in dezelfde kleuren en tekenvolgorde als de
+ *  editor (zie draw() in gpu/GpuCanvas.tsx), maar zonder planticoontjes. */
 function GardenPreview({ garden }: { garden: Garden }) {
-  const shapes = garden.elements.filter((e) => e.object !== "gaas" && e.widthM > 0 && e.heightM > 0);
-  if (shapes.length === 0) {
+  const { elements } = garden;
+  const boxOf = (e: GardenElement) => ({
+    x: e.x,
+    y: e.y,
+    width: e.widthM * PX_PER_M,
+    height: e.heightM * PX_PER_M,
+  });
+  // Gaas dat aan een paal vastzit volgt het midden van die paal.
+  const pinPoint = (pin: GaasPin) => {
+    const pole = pin.poleId ? elements.find((e) => e.id === pin.poleId) : undefined;
+    if (!pole) return { x: pin.x, y: pin.y };
+    const r = boxOf(pole);
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+
+  const shapes = elements.filter((e) => e.object !== "gaas" && e.widthM > 0 && e.heightM > 0);
+  const nets = elements.flatMap((e) =>
+    e.object === "gaas" && e.gaas
+      ? [{ e, a: pinPoint(e.gaas.a), b: pinPoint(e.gaas.b), width: (e.widthM || 0.1) * PX_PER_M }]
+      : []
+  );
+  if (shapes.length === 0 && nets.length === 0) {
     return (
       <span className="gl-map-empty" aria-hidden="true">
         <i className={`fa-solid ${cardIcon(garden.id)}`} />
       </span>
     );
   }
-  const boxes = shapes.map((e) => ({
-    e,
-    x: e.x,
-    y: e.y,
-    w: e.widthM * PX_PER_M,
-    h: e.heightM * PX_PER_M,
-  }));
-  const minX = Math.min(...boxes.map((b) => b.x));
-  const minY = Math.min(...boxes.map((b) => b.y));
-  const w = Math.max(...boxes.map((b) => b.x + b.w)) - minX;
-  const h = Math.max(...boxes.map((b) => b.y + b.h)) - minY;
-  // Velden onderop, anders bedekken ze de bedden die erin liggen.
-  boxes.sort((a, b) => MAP_LAYER[a.e.type] - MAP_LAYER[b.e.type]);
+
+  const corners = [
+    ...shapes.map(boxOf).flatMap((r) => [
+      { x: r.x, y: r.y },
+      { x: r.x + r.width, y: r.y + r.height },
+    ]),
+    ...nets.flatMap((n) => [n.a, n.b]),
+  ];
+  const minX = Math.min(...corners.map((c) => c.x));
+  const minY = Math.min(...corners.map((c) => c.y));
+  // Minstens een meter: een viewBox zonder breedte of hoogte tekent niets.
+  const w = Math.max(PX_PER_M, Math.max(...corners.map((c) => c.x)) - minX);
+  const h = Math.max(PX_PER_M, Math.max(...corners.map((c) => c.y)) - minY);
+
+  const cropColor = new Map((garden.cropCatalog ?? []).map((c) => [c.id, c.color]));
+
   return (
     <svg className="gl-map" viewBox={`${minX} ${minY} ${w} ${h}`} aria-hidden="true">
-      {boxes.map(({ e, x, y, w: bw, h: bh }) => (
-        <rect
-          key={e.id}
-          className={`gl-map-${e.type}${e.crops.length > 0 ? " planted" : ""}`}
-          x={x}
-          y={y}
-          width={bw}
-          height={bh}
-          rx={e.shape === "circle" ? bw / 2 : Math.min(bw, bh) * 0.12}
-        />
+      {shapes
+        .filter((e) => e.type === "bed" || e.type === "path")
+        .map((e) => (
+          <rect key={e.id} {...boxOf(e)} fill={e.color} />
+        ))}
+      {shapes
+        .filter((e) => e.type === "veld")
+        .map((e) => (
+          <rect key={e.id} className="gl-map-veld" {...boxOf(e)} fill={e.color} stroke={e.color} />
+        ))}
+      {shapes
+        .filter((e) => e.type === "bed")
+        .flatMap((e) =>
+          e.crops.map((a) => {
+            const area = a.area ?? { x: 0, y: 0, w: e.widthM, h: e.heightM };
+            return (
+              <rect
+                key={a.instanceId}
+                className="gl-map-crop"
+                x={e.x + area.x * PX_PER_M}
+                y={e.y + area.y * PX_PER_M}
+                width={area.w * PX_PER_M}
+                height={area.h * PX_PER_M}
+                fill={cropColor.get(a.cropId) ?? "#9aa0a6"}
+              />
+            );
+          })
+        )}
+      {shapes
+        .filter((e) => e.type === "object")
+        .map((e) => {
+          const r = boxOf(e);
+          return (
+            <rect
+              key={e.id}
+              className="gl-map-object"
+              {...r}
+              rx={e.shape === "circle" ? r.width / 2 : 7}
+              fill={e.color}
+            />
+          );
+        })}
+      {nets.map(({ e, a, b, width }) => (
+        <g key={e.id} className="gl-map-gaas" stroke={e.color}>
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={width} />
+          {/* tweede lijn met vaste schermdikte: blijft ook uitgezoomd zichtbaar */}
+          <line className="gl-map-gaas-core" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        </g>
       ))}
     </svg>
   );

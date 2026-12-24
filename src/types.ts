@@ -236,6 +236,8 @@ export interface Garden {
   elements: GardenElement[];
   /** gewassenlijst van déze tuin; standaard gevuld met de algemene lijst */
   cropCatalog?: Crop[];
+  /** tot welke versie van de standaardlijst deze tuin is aangevuld (zie topUpCatalog) */
+  catalogVersion?: number;
   harvests: HarvestEntry[];
   sowings: SowingEntry[];
   expenses: Expense[];

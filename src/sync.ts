@@ -11,6 +11,7 @@ import type {
   SowingEntry,
   TodoItem,
 } from "./types";
+import { cleanTestCrops } from "./storage.ts";
 
 /**
  * Conflict-veilige synchronisatie.
@@ -204,7 +205,7 @@ export function normalizeGarden(g: Garden): Garden {
       updatedAt: e.updatedAt ?? 0,
       crops: (e.crops ?? []).map((c) => ({ ...c, updatedAt: c.updatedAt ?? 0 })),
     })),
-    cropCatalog: (g.cropCatalog ?? []).map(normalizeCrop),
+    cropCatalog: cleanTestCrops(g.cropCatalog ?? [], g.elements).map(normalizeCrop),
     harvests: (g.harvests ?? []).map((h) => ({ ...h, updatedAt: h.updatedAt ?? 0 })),
     sowings: (g.sowings ?? []).map((s) => ({ ...s, updatedAt: s.updatedAt ?? 0 })),
     expenses: (g.expenses ?? []).map((e) => ({ ...e, updatedAt: e.updatedAt ?? 0 })),
@@ -232,9 +233,12 @@ export function mergeGarden(
   const tomb = mergeTombstones(sa.deleted, sb.deleted);
   const meta = metaSource === "a" ? sa : sb;
   // tuinnaam: nieuwste bewerking wint
+  // nooit terug naar een oudere lijstversie, anders vult een tuin opnieuw aan
+  const catalogVersion = Math.max(sa.catalogVersion ?? 0, sb.catalogVersion ?? 0);
   const name = stampOf(sb) >= stampOf(sa) ? sb.name : sa.name;
   return {
     ...meta,
+    ...(catalogVersion > 0 ? { catalogVersion } : {}),
     name,
     updatedAt: Math.max(stampOf(sa), stampOf(sb)),
     createdAt: sa.createdAt,

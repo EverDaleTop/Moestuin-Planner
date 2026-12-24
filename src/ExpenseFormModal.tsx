@@ -145,7 +145,6 @@ export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUs
     >
         <div className="sow-modal-head">
           <h3>
-            <i className={`fa-solid ${isUit ? "fa-receipt" : "fa-sack-dollar"}`} aria-hidden="true" />{" "}
             {edit ? (isUit ? "Uitgave bewerken" : "Inkomst bewerken") : isUit ? "Nieuwe uitgave" : "Nieuwe inkomst"}
           </h3>
           <button type="button" className="sow-modal-close" onClick={onClose} aria-label="Sluiten">
@@ -153,10 +152,10 @@ export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUs
           </button>
         </div>
 
-        <div className="sow-modal-body">
-          <div className="bood-form-grid">
+        <div className="sow-modal-body shop-edit">
+          <div className="shop-edit-pair">
             <div className="shop-form-field shop-form-field-wide">
-              <label>Omschrijving *</label>
+              <label>Omschrijving</label>
               <input
                 type="text"
                 value={desc}
@@ -165,7 +164,7 @@ export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUs
               />
             </div>
             <div className="shop-form-field">
-              <label>Bedrag (€) *</label>
+              <label>Bedrag (€)</label>
               <NumField value={amount} onChange={setAmount} min="0.01" step={0.01} placeholder="0.00" />
             </div>
             <div className="shop-form-field">
@@ -185,7 +184,8 @@ export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUs
             <div className="shop-form-field">
               <CategoryDropdown
                 id="exp-assignee"
-                label="Voor wie?"
+                label="Voor wie"
+                noIcons
                 categories={memberOptions}
                 value={assigneeId}
                 onChange={setAssigneeId}
@@ -204,7 +204,7 @@ export function ExpenseFormModal({ mounted, open, edit, mode, members, currentUs
             Annuleren
           </button>
           <button type="button" className="btn-primary" disabled={!canSave} onClick={submit}>
-            <i className="fa-solid fa-check" /> {edit ? "Wijziging opslaan" : "Toevoegen"}
+            {edit ? "Opslaan" : "Toevoegen"}
           </button>
         </div>
     </SheetModal>

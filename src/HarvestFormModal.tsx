@@ -2,6 +2,7 @@ import { fmtEuro } from "./money";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Crop, HarvestEntry } from "./types";
 import { SheetModal } from "./SheetModal";
+import { DateField } from "./DateField";
 import { CropSuggestions } from "./CropSuggestions";
 import { api } from "./api";
 
@@ -116,6 +117,7 @@ export function HarvestFormModal({
   const [bio, setBio] = useState(false);
 
   const [refUrl, setRefUrl] = useState("");
+  const [refOpen, setRefOpen] = useState(false);
   const [refWeightKg, setRefWeightKg] = useState("");
   const [refStorePrice, setRefStorePrice] = useState<number | undefined>(undefined);
   const [, setRefTitle] = useState("");
@@ -136,6 +138,7 @@ export function HarvestFormModal({
     setPriceTouched(false);
     setBio(false);
     setRefUrl("");
+    setRefOpen(false);
     setRefWeightKg("");
     setRefStorePrice(undefined);
     setRefTitle("");
@@ -195,6 +198,7 @@ export function HarvestFormModal({
     setPriceTouched(h.pricePerKg > 0);
     setBio(h.isOrganic);
     setRefUrl(h.productUrl ?? "");
+    setRefOpen(!!h.productUrl);
     setRefWeightKg(h.storeWeightKg ? String(h.storeWeightKg) : "");
     setRefStorePrice(h.storePrice);
     setRefTitle("");
@@ -297,17 +301,17 @@ export function HarvestFormModal({
     >
         <div className="sow-modal-head">
           <h3>
-            <i className="fa-solid fa-carrot" aria-hidden="true" /> {edit ? "Oogst bewerken" : "Nieuwe oogst"}
+            {edit ? "Oogst bewerken" : "Nieuwe oogst"}
           </h3>
           <button type="button" className="sow-modal-close" onClick={onClose} aria-label="Sluiten">
             <i className="fa-solid fa-xmark" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="sow-modal-body">
-          <div className="shop-form-grid shop-form-grid-3 crop-modal-grid">
-            <div className="shop-form-field shop-form-field-crop">
-              <label htmlFor="harvest-crop">Gewas *</label>
+        <div className="sow-modal-body shop-edit">
+          <div className="shop-edit-pair">
+            <div className="shop-form-field shop-form-field-wide">
+              <label htmlFor="harvest-crop">Gewas</label>
               <div className="crop-input" ref={cropAnchorRef}>
                 <input
                   id="harvest-crop"
@@ -338,7 +342,7 @@ export function HarvestFormModal({
               )}
             </div>
             <div className="shop-form-field">
-              <label>Hoeveelheid (kg) *</label>
+              <label>Hoeveelheid (kg)</label>
               <NumField
                 value={qty}
                 onChange={setQty}
@@ -348,13 +352,9 @@ export function HarvestFormModal({
             </div>
             <div className="shop-form-field">
               <label>Datum</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
+              <DateField value={date} onChange={setDate} />
             </div>
-            <div className="shop-form-field">
+            <div className="shop-form-field shop-form-field-wide">
               <label htmlFor="harvest-price">
                 Prijs per kg (€)
                 {!priceTouched && draftPerKg !== null && (
@@ -375,85 +375,6 @@ export function HarvestFormModal({
             </div>
           </div>
 
-          <div className="ref-compare">
-            <div className="ref-compare-head">
-              <i className="fa-solid fa-cart-shopping" />
-              <span>Hoeveel bespaart dit?</span>
-              <span className="ref-compare-optional">optioneel</span>
-            </div>
-            <div className="ref-row">
-              <div className="ref-field ref-field-url">
-                <label htmlFor="ref-url">Productlink</label>
-                <input
-                  id="ref-url"
-                  type="url"
-                  value={refUrl}
-                  onChange={(e) => setRefUrl(e.target.value)}
-                  placeholder="https://www.albertheijn.nl/product/…"
-                  inputMode="url"
-                />
-              </div>
-              <div className="ref-field">
-                <label htmlFor="ref-weight">Verpakking (kg)</label>
-                <NumField
-                  id="ref-weight"
-                  value={refWeightKg}
-                  onChange={(v) => {
-                    setRefWeightKg(v);
-                    applyStorePrice(refStorePrice, parseFloat(v.replace(",", ".")) || 0);
-                  }}
-                  step={0.1}
-                  placeholder="1"
-                />
-              </div>
-              <button
-                className="btn-primary ref-fetch"
-                onClick={() => void fetchReference()}
-                disabled={refBusy}
-                type="button"
-              >
-                <i className={`fa-solid ${refBusy ? "fa-spinner fa-spin" : "fa-wand-magic-sparkles"}`} />{" "}
-                {refBusy ? "Ophalen…" : "Bereken"}
-              </button>
-            </div>
-
-            {refError && <p className="ref-error">{refError}</p>}
-
-            {refUrl.trim() !== "" && (
-              <div className="ref-product">
-                <div className="ref-product-fields">
-                  <label className="ref-mini">
-                    <span>Winkelprijs (€)</span>
-                    <NumField
-                      value={refStorePrice !== undefined ? String(refStorePrice) : ""}
-                      onChange={(v) => {
-                        const n = parseFloat(v) || 0;
-                        setRefStorePrice(n);
-                        applyStorePrice(n, draftWeight);
-                      }}
-                      min="0"
-                      step={0.01}
-                    />
-                  </label>
-                  {draftSaving !== null && (
-                    <span className="ref-readout ref-plus">
-                      <span className="ref-readout-label">Bespaard</span>
-                      <strong className="ref-readout-value">+{fmtEuro(draftSaving)}</strong>
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {draftSuspicious && (
-              <p className="ref-warn">
-                <i className="fa-solid fa-triangle-exclamation" />
-                Deze prijs per kilo ({fmtEuro(draftPerKg!)}) ziet er onwaarschijnlijk uit.
-                Controleer of het gewicht klopt.
-              </p>
-            )}
-          </div>
-
           <button
             type="button"
             role="switch"
@@ -468,6 +389,94 @@ export function HarvestFormModal({
               </span>
             </span>
           </button>
+
+          <div className={`shop-more${refOpen ? " is-open" : ""}`}>
+            <button
+              type="button"
+              className="shop-more-toggle"
+              onClick={() => setRefOpen((o) => !o)}
+              aria-expanded={refOpen}
+            >
+              Vergelijken met de winkel
+              <i className="fa-solid fa-chevron-down" aria-hidden="true" />
+            </button>
+            <div className="shop-more-fold" inert={!refOpen}>
+              <div className="shop-more-inner">
+                <div className="ref-compare">
+                  <div className="ref-row">
+                    <div className="ref-field ref-field-url">
+                      <label htmlFor="ref-url">Productlink</label>
+                      <input
+                        id="ref-url"
+                        type="url"
+                        value={refUrl}
+                        onChange={(e) => setRefUrl(e.target.value)}
+                        placeholder="https://www.albertheijn.nl/product/…"
+                        inputMode="url"
+                      />
+                    </div>
+                    <div className="ref-field">
+                      <label htmlFor="ref-weight">Verpakking (kg)</label>
+                      <NumField
+                        id="ref-weight"
+                        value={refWeightKg}
+                        onChange={(v) => {
+                          setRefWeightKg(v);
+                          applyStorePrice(refStorePrice, parseFloat(v.replace(",", ".")) || 0);
+                        }}
+                        step={0.1}
+                        placeholder="1"
+                      />
+                    </div>
+                    <button
+                      className="shop-fetch"
+                      onClick={() => void fetchReference()}
+                      disabled={refBusy || !refUrl.trim()}
+                      type="button"
+                    >
+                      {refBusy ? "Ophalen…" : "Bereken"}
+                    </button>
+                  </div>
+
+                  {refError && <p className="ref-error">{refError}</p>}
+
+                  {refUrl.trim() !== "" && (
+                    <div className="ref-product">
+                      <div className="ref-product-fields">
+                        <label className="ref-mini">
+                          <span>Winkelprijs (€)</span>
+                          <NumField
+                            value={refStorePrice !== undefined ? String(refStorePrice) : ""}
+                            onChange={(v) => {
+                              const n = parseFloat(v) || 0;
+                              setRefStorePrice(n);
+                              applyStorePrice(n, draftWeight);
+                            }}
+                            min="0"
+                            step={0.01}
+                          />
+                        </label>
+                        {draftSaving !== null && (
+                          <span className="ref-readout ref-plus">
+                            <span className="ref-readout-label">Bespaard</span>
+                            <strong className="ref-readout-value">+{fmtEuro(draftSaving)}</strong>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {draftSuspicious && (
+                    <p className="ref-warn">
+                      <i className="fa-solid fa-triangle-exclamation" />
+                      Deze prijs per kilo ({fmtEuro(draftPerKg!)}) ziet er onwaarschijnlijk uit.
+                      Controleer of het gewicht klopt.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="crop-modal-actions">
@@ -480,7 +489,7 @@ export function HarvestFormModal({
             Annuleren
           </button>
           <button type="button" className="btn-primary" disabled={!canSave} onClick={submit}>
-            <i className="fa-solid fa-check" /> {edit ? "Wijziging opslaan" : "Toevoegen"}
+            {edit ? "Opslaan" : "Toevoegen"}
           </button>
         </div>
     </SheetModal>

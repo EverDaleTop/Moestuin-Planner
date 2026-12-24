@@ -92,7 +92,8 @@ export function SheetModal({
     const timer = window.setTimeout(() => {
       const root = sheetRef.current;
       if (!root) return;
-      const first = root.querySelector<HTMLElement>(
+      // Een veld met data-autofocus gaat voor; anders het eerste bedienbare element.
+      const first = root.querySelector<HTMLElement>("[data-autofocus]") ?? root.querySelector<HTMLElement>(
         'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
       );
       (first ?? root).focus();

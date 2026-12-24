@@ -9,6 +9,10 @@ interface ConfirmModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   busy?: boolean;
+  /** bevestigen kan nog niet, bv. omdat er een veld leeg is */
+  confirmDisabled?: boolean;
+  /** extra velden onder de tekst */
+  children?: React.ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -24,6 +28,8 @@ export function ConfirmModal({
   confirmLabel = "Ja, verwijder",
   cancelLabel = "Annuleren",
   busy = false,
+  confirmDisabled = false,
+  children,
   onCancel,
   onConfirm,
 }: ConfirmModalProps) {
@@ -64,7 +70,7 @@ export function ConfirmModal({
       open={open}
       onClose={onCancel}
       closing={closing}
-      className="crop-modal"
+      className="crop-modal confirm-modal"
       role="alertdialog"
       ariaLabel={title}
       gripDisabled={busy || closing}
@@ -85,6 +91,7 @@ export function ConfirmModal({
         </div>
         <div className="sow-modal-body">
           <p className="presence-confirm-text">{message}</p>
+          {children}
         </div>
         <div className="crop-modal-actions">
           <button
@@ -99,7 +106,7 @@ export function ConfirmModal({
             type="button"
             className="btn-danger"
             onClick={confirmWithAnimation}
-            disabled={busy || closing}
+            disabled={busy || closing || confirmDisabled}
             autoFocus
           >
             {confirmLabel}

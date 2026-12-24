@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Crop } from "./types";
 import { SheetModal } from "./SheetModal";
-import { IconPicker } from "./CropIconPicker";
+import { CropGlyph, IconPicker } from "./CropIconPicker";
 import { DEFAULT_CROP_ICON_IMAGE, imageKeyForName } from "./cropIconImages";
 import { MONTHS_SHORT, sowWindowText } from "./sowing";
 import { api } from "./api";
@@ -50,9 +50,8 @@ function NumField({
           min={0}
           step={0.05}
           onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
-          aria-label={`${label} in meters`}
+          aria-label={label}
         />
-        <span className="step-suffix">m</span>
         <button
           type="button"
           className="step-btn"
@@ -230,25 +229,21 @@ function SeedUrlImport({
 
   return (
     <div className="pd-seedurl">
-      <div className="pd-seedurl-row">
+      <div className="shop-link-row">
         <input
+          id="crop-seed"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void run()}
-          placeholder="Link van de zaadpagina"
+          placeholder="https://zaadwinkel.nl/pompoen"
         />
         <button
           type="button"
-          className="btn-primary"
+          className="shop-fetch"
           disabled={busy || !url.trim()}
           onClick={() => void run()}
         >
-          {busy ? (
-            <i className="fa-solid fa-spinner fa-spin" />
-          ) : (
-            <i className="fa-solid fa-download" />
-          )}
-          {busy ? "Bezig" : "Ophalen"}
+          {busy ? "Ophalen…" : "Ophalen"}
         </button>
       </div>
       {err && <p className="pd-seedurl-msg is-err">{err}</p>}
@@ -270,19 +265,23 @@ export function CropFormModal({
   open,
   crop,
   onClose,
+  onDelete,
   onSave,
 }: {
   mounted: boolean;
   open: boolean;
   crop: Crop | null;
   onClose: () => void;
+  onDelete: () => void;
   onSave: (data: Omit<Crop, "id">) => void;
 }) {
   const [form, setForm] = useState<Omit<Crop, "id">>(BLANK);
+  const [lookOpen, setLookOpen] = useState(false);
 
   useEffect(() => {
     if (!mounted || !open) return;
     setForm(crop ? { ...BLANK, ...crop } : BLANK);
+    setLookOpen(false);
   }, [mounted, open, crop]);
 
   if (!mounted) return null;
@@ -296,6 +295,13 @@ export function CropFormModal({
     onSave({ ...form, icon, name: form.name.trim(), variety: form.variety?.trim() || undefined });
   };
 
+  const seedField = (
+    <div className="shop-form-field">
+      <label htmlFor="crop-seed">Automatisch invullen (optioneel)</label>
+      <SeedUrlImport onImport={(patch) => setForm({ ...form, ...patch })} />
+    </div>
+  );
+
   return (
     <SheetModal
       mounted={mounted}
@@ -306,10 +312,7 @@ export function CropFormModal({
       resetKey={crop}
     >
         <div className="sow-modal-head">
-          <h3>
-            <i className={`fa-solid ${crop ? "fa-pen" : "fa-seedling"}`} aria-hidden="true" />
-            {crop ? "Gewas bewerken" : "Nieuw gewas"}
-          </h3>
+          <h3>{crop ? "Gewas bewerken" : "Nieuw gewas"}</h3>
           <button
             type="button"
             className="sow-modal-close"
@@ -320,61 +323,73 @@ export function CropFormModal({
           </button>
         </div>
 
-        <div className="sow-modal-body">
-          <div className="shop-form-grid crop-modal-grid">
-          <div className="shop-form-field">
-            <label>Naam</label>
-            <input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="bijv. Pompoen"
-            />
-          </div>
-          <div className="shop-form-field">
-            <label>Ras / variëteit (optioneel)</label>
-            <input
-              value={form.variety ?? ""}
-              onChange={(e) => setForm({ ...form, variety: e.target.value })}
-              placeholder="bijv. Sparta"
-            />
-          </div>
+        <div className="sow-modal-body shop-edit">
+          {!crop && seedField}
 
-          <div className="crop-modal-full">
+          <div className="shop-edit-top">
+            <button
+              type="button"
+              className="crop-look-btn"
+              onClick={() => setLookOpen((o) => !o)}
+              aria-expanded={lookOpen}
+              aria-label="Icoon en kleur kiezen"
+              title="Icoon en kleur kiezen"
+              style={{ "--crop-color": form.color } as React.CSSProperties}
+            >
+              <CropGlyph
+                iconKey={form.icon || imageKeyForName(form.name) || DEFAULT_CROP_ICON_IMAGE}
+                cropName={form.name}
+              />
+              <i className="fa-solid fa-pen" aria-hidden="true" />
+            </button>
             <div className="shop-form-field">
-              <label>Zaadpagina (optioneel)</label>
-              <SeedUrlImport onImport={(patch) => setForm({ ...form, ...patch })} />
+              <label htmlFor="crop-name">Naam</label>
+              <input
+                id="crop-name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Bijv. pompoen"
+              />
             </div>
           </div>
 
-          <div className="crop-modal-pair">
+          <div className={`shop-more crop-look${lookOpen ? " is-open" : ""}`}>
+            <div className="shop-more-fold" inert={!lookOpen}>
+              <div className="shop-more-inner">
+                <ColorField value={form.color} onChange={(color) => setForm({ ...form, color })} />
+                <IconPicker
+                  value={form.icon ?? ""}
+                  color={form.color}
+                  cropName={form.name}
+                  onChange={(icon) => setForm({ ...form, icon })}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="shop-form-field">
+            <label htmlFor="crop-variety">Ras (optioneel)</label>
+            <input
+              id="crop-variety"
+              value={form.variety ?? ""}
+              onChange={(e) => setForm({ ...form, variety: e.target.value })}
+              placeholder="Bijv. Sparta"
+            />
+          </div>
+
+          <div className="shop-edit-pair">
             <NumField
-              label="Rijafstand"
+              label="Rijafstand (m)"
               value={form.rowSpacing}
               onChange={(v) => setForm({ ...form, rowSpacing: v })}
             />
             <NumField
-              label="Plantafstand"
+              label="Plantafstand (m)"
               value={form.plantSpacing}
               onChange={(v) => setForm({ ...form, plantSpacing: v })}
             />
-          </div>
-
-          <ColorField
-            value={form.color}
-            onChange={(color) => setForm({ ...form, color })}
-          />
-          <div className="crop-modal-full">
-            <IconPicker
-              value={form.icon ?? ""}
-              color={form.color}
-              cropName={form.name}
-              onChange={(icon) => setForm({ ...form, icon })}
-            />
-          </div>
-
-          <div className="crop-modal-pair">
             <MonthRangeField
-              prefix="Zaaien"
+              prefix="Zaaien (maand)"
               start={form.sowStart}
               end={form.sowEnd}
               onChange={(sowStart, sowEnd) =>
@@ -387,7 +402,7 @@ export function CropFormModal({
               }
             />
             <MonthRangeField
-              prefix="Oogsten"
+              prefix="Oogsten (maand)"
               start={form.harvestStart}
               end={form.harvestEnd}
               onChange={(harvestStart, harvestEnd) =>
@@ -395,15 +410,21 @@ export function CropFormModal({
               }
             />
           </div>
-          </div>
+
+          {crop && seedField}
         </div>
 
         <div className="crop-modal-actions">
+          {crop && (
+            <button type="button" className="btn-ghost shop-form-delete" onClick={onDelete}>
+              Verwijderen
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={onClose}>
             Annuleren
           </button>
           <button type="button" className="btn-primary" disabled={!canSave} onClick={save}>
-            <i className="fa-solid fa-check" /> Opslaan
+            {crop ? "Opslaan" : "Toevoegen"}
           </button>
         </div>
     </SheetModal>

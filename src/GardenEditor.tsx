@@ -18,6 +18,7 @@ import type {
 	ShoppingItem,
 	TodoItem,
 } from './types'
+import type { EditorTab } from './routes'
 import { GardenCanvas } from './GardenCanvas'
 import type { PreviewPayload } from './realtime'
 import { Inspector, inspectorElementInVeld } from './Inspector'
@@ -30,10 +31,12 @@ import { TodoListView } from './TodoListView'
 import { PlantCatalog } from './PlantDatabase'
 import { CalendarView } from './CalendarView'
 import { GardenSettings } from './GardenSettings'
+import { PageLand } from './PageLand'
 import { SidebarThemeRow } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
 import { sowableInMonth } from './sowing'
 import { PX_PER_M } from './storage'
+import { preloadPhotos } from './photoCache'
 import type { Theme } from './useTheme'
 
 const FaIcon = ({ cls }: { cls: string }) => (
@@ -133,7 +136,14 @@ function NavMenu({
 			setOpen(false)
 			setClosing(false)
 			closeAnimTimer.current = null
-		}, 190)
+		}, 120)
+	}
+
+	// Een keuze sluit direct: anders staat het menu nog in beeld tijdens de paginawissel.
+	const closeNow = () => {
+		cancelClose()
+		setOpen(false)
+		setClosing(false)
 	}
 
 	// Hover opent, met een kleine vertraging bij sluiten zodat je van de tab
@@ -180,8 +190,8 @@ function NavMenu({
 									shownActive ? 'ge-menu-item is-active' : 'ge-menu-item'
 								}
 								onClick={() => {
+									closeNow()
 									onSelect(i.key)
-									requestClose()
 								}}>
 								<span className='ge-menu-name'>{i.label}</span>
 								{!!i.count && <span className='ge-menu-count'>{i.count}</span>}
@@ -278,8 +288,20 @@ interface Props {
 	onAddCropToCatalog: (crop: Omit<Crop, 'id'>) => void
 	onUpdateCropInCatalog: (cropId: string, patch: Partial<Crop>) => void
 	onRemoveCropFromCatalog: (cropId: string) => void
-	/** korte entrance-animatie voor de canvasinhoud (alleen bij openen) */
-	animateIn?: boolean
+	/** open tabblad; staat in de URL */
+	tab: EditorTab
+	onTabChange: (tab: EditorTab) => void
+}
+
+/** Label boven een werkbalkknop; de knop zelf heeft al een aria-label. */
+function ToolTip({ text, keys, hint }: { text: string; keys?: string; hint?: string }) {
+	return (
+		<span className='ge-tip' aria-hidden='true'>
+			{text}
+			{keys && <kbd>{keys}</kbd>}
+			{hint && <small>{hint}</small>}
+		</span>
+	)
 }
 
 export function GardenEditor(props: Props) {
@@ -340,7 +362,8 @@ export function GardenEditor(props: Props) {
 		livePreview,
 		onUpdateCropInCatalog,
 		onRemoveCropFromCatalog,
-		animateIn = false,
+		tab: editorTab,
+		onTabChange: setEditorTab,
 	} = props
 
 	const isOwner = garden.ownerId === currentUserId
@@ -363,27 +386,6 @@ export function GardenEditor(props: Props) {
 			},
 		]
 	}, [presenceMembers, presence, currentUserId, userNames])
-
-	const [editorTab, setEditorTab] = useState<
-		'canvas' | 'gewassen' | 'kalender' | 'oogst' | 'taken' | 'uitgaven' | 'boodschappen' | 'instellingen'
-	>(() => {
-		try {
-			const saved = localStorage.getItem('mp_editor_tab')
-			if (
-				saved === 'canvas' ||
-				saved === 'gewassen' ||
-				saved === 'kalender' ||
-				saved === 'oogst' ||
-				saved === 'taken' ||
-				saved === 'uitgaven' ||
-				saved === 'boodschappen' ||
-				saved === 'instellingen'
-			) {
-				return saved
-			}
-		} catch { /* ignore */ }
-		return 'canvas'
-	})
 
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 	const [toast, setToast] = useState<string | null>(null)
@@ -437,12 +439,6 @@ export function GardenEditor(props: Props) {
 		}
 		return null
 	}, [garden.elements, selectedCropId])
-
-	useEffect(() => {
-		try {
-			localStorage.setItem('mp_editor_tab', editorTab)
-		} catch { /* ignore */ }
-	}, [editorTab])
 
 	useEffect(() => {
 		if (!mobileMenuOpen) return
@@ -654,6 +650,11 @@ export function GardenEditor(props: Props) {
 	)
 
 
+	// Productfoto's alvast klaarzetten, zodat de boodschappenlijst meteen compleet is.
+	useEffect(() => {
+		preloadPhotos((garden.shopping ?? []).map((s) => s.imageUrl))
+	}, [garden.shopping])
+
 	const openShopping = useMemo(
 		() => (garden.shopping ?? []).filter((s) => !s.done).length,
 		[garden.shopping],
@@ -757,7 +758,7 @@ export function GardenEditor(props: Props) {
 			}
 			setEditorTab('canvas')
 		},
-		[garden.elements, catalog],
+		[garden.elements, catalog, setEditorTab],
 	)
 
 	/**
@@ -779,7 +780,7 @@ export function GardenEditor(props: Props) {
 			setSelectedCropId(null)
 			setEditorTab('canvas')
 		},
-		[garden.elements],
+		[garden.elements, setEditorTab],
 	)
 
 	return (
@@ -799,10 +800,13 @@ export function GardenEditor(props: Props) {
 							className='ge-title'
 							value={name}
 							onChange={(e) => setName(e.target.value)}
-							onBlur={() => name.trim() && onNameChange(name.trim())}
-							onKeyDown={(e) =>
-								e.key === 'Enter' && name.trim() && onNameChange(name.trim())
+							onBlur={() =>
+								name.trim() ? onNameChange(name.trim()) : setName(garden.name)
 							}
+							onKeyDown={(e) => {
+								// Enter bewaart (via onBlur) en laat het veld los.
+								if (e.key === 'Enter') e.currentTarget.blur()
+							}}
 							aria-label='Tuinnaam'
 						/>
 					</div>
@@ -832,7 +836,7 @@ export function GardenEditor(props: Props) {
 								label: 'Oogst',
 							},
 						]}
-						onSelect={(key) => { setEditorTab(key as typeof editorTab); setMobileMenuOpen(false) }}
+						onSelect={(key) => { setEditorTab(key as EditorTab); setMobileMenuOpen(false) }}
 					/>
 					<NavMenu
 						label='Lijsten'
@@ -849,7 +853,7 @@ export function GardenEditor(props: Props) {
 								count: openTodos,
 							},
 						]}
-						onSelect={(key) => { setEditorTab(key as typeof editorTab); setMobileMenuOpen(false) }}
+						onSelect={(key) => { setEditorTab(key as EditorTab); setMobileMenuOpen(false) }}
 					/>
 					<NavMenu
 						label='Meer'
@@ -864,7 +868,7 @@ export function GardenEditor(props: Props) {
 								label: 'Instellingen',
 							},
 						]}
-						onSelect={(key) => { setEditorTab(key as typeof editorTab); setMobileMenuOpen(false) }}
+						onSelect={(key) => { setEditorTab(key as EditorTab); setMobileMenuOpen(false) }}
 					/>
 				</div>
 				</div>
@@ -985,7 +989,7 @@ export function GardenEditor(props: Props) {
 
 			{editorTab === 'canvas' ? (
 				<div className='ge-body' key='canvas'>
-					<div className={`ge-canvas${animateIn ? ' is-entering' : ''}`}>
+					<div className='ge-canvas'>
 						<GardenCanvas
 							elements={garden.elements}
 							catalog={catalog}
@@ -1053,8 +1057,8 @@ export function GardenEditor(props: Props) {
 									className={locked ? 'tool-active' : ''}
 									onClick={() => setLocked((v) => !v)}
 									aria-label={locked ? 'Ontgrendelen' : 'Vergrendelen'}
-									aria-pressed={locked}
-									data-tooltip={locked ? 'Ontgrendelen' : 'Vergrendelen'}>
+									aria-pressed={locked}>
+									<ToolTip text={locked ? 'Ontgrendelen' : 'Vergrendelen'} />
 									<FaIcon cls={locked ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open'} />
 								</button>
 							</div>
@@ -1065,15 +1069,15 @@ export function GardenEditor(props: Props) {
 								<button
 									className={tool === 'select' ? 'tool-active' : ''}
 									onClick={() => setTool('select')}
-									aria-label='Bewerken'
-									data-tooltip='Bewerken (V)'>
+									aria-label='Bewerken'>
+									<ToolTip text='Bewerken' keys='V' />
 									<IconSelect />
 								</button>
 								<button
 									className={tool === 'move' ? 'tool-active' : ''}
 									onClick={() => setTool('move')}
-									aria-label='Verplaatsen'
-									data-tooltip='Verplaatsen (Spatie)'>
+									aria-label='Verplaatsen'>
+									<ToolTip text='Verplaatsen' keys='Spatie' />
 									<IconMove />
 								</button>
 								<button
@@ -1085,8 +1089,8 @@ export function GardenEditor(props: Props) {
 											setSelectedIds([])
 										}
 									}}
-									aria-label='Tekenen'
-									data-tooltip='Tekenen (R)'>
+									aria-label='Tekenen'>
+									<ToolTip text='Tekenen' keys='R' />
 									<IconFrame />
 								</button>
 							</div>
@@ -1104,8 +1108,8 @@ export function GardenEditor(props: Props) {
 											setSelectedIds([])
 										}
 									}}
-									aria-label='Bed'
-									data-tooltip='Bed tekenen'>
+									aria-label='Bed'>
+									<ToolTip text='Bed tekenen' />
 									<IconBed />
 								</button>
 							<button
@@ -1118,8 +1122,8 @@ export function GardenEditor(props: Props) {
 										setSelectedIds([])
 									}
 								}}
-								aria-label='Pad'
-								data-tooltip='Pad tekenen'>
+								aria-label='Pad'>
+								<ToolTip text='Pad tekenen' />
 								<IconPath />
 							</button>
 							<button
@@ -1131,8 +1135,8 @@ export function GardenEditor(props: Props) {
 										setSelectedIds([])
 									}
 								}}
-								aria-label='Gaas tekenen'
-								data-tooltip='Gaas tekenen (trek een lijn, eindigt op een paal als die eronder zit)'>
+								aria-label='Gaas tekenen'>
+								<ToolTip text='Gaas tekenen' hint='Trek een lijn' />
 								<IconGaas />
 							</button>
 							<button
@@ -1146,8 +1150,8 @@ export function GardenEditor(props: Props) {
 										setSelectedCropId(null)
 									}
 								}}
-								aria-label='Gewas zetten'
-								data-tooltip={activeCropId ? 'Stuk gewas in een bed tekenen (sleep in een bed)' : 'Voeg eerst een gewas toe via Gewassen'}>
+								aria-label='Gewas zetten'>
+								<ToolTip text='Gewas tekenen' hint={activeCropId ? 'Sleep in een bed' : 'Voeg eerst een gewas toe'} />
 								<IconCrop />
 							</button>
 						</div>
@@ -1161,8 +1165,8 @@ export function GardenEditor(props: Props) {
 									setTool('select')
 									setObjectMenu((o) => !o)
 								}}
-								aria-label='Voorwerp toevoegen'
-								data-tooltip='Voorwerp toevoegen (Bank, â€¦)'>
+								aria-label='Voorwerp toevoegen'>
+								<ToolTip text='Voorwerp toevoegen' />
 								<IconObject />
 							</button>
 						</div>
@@ -1174,15 +1178,15 @@ export function GardenEditor(props: Props) {
 									className='tool-delete'
 									disabled={selectedIds.length === 0 && !cropContext}
 									onClick={() => setConfirmDeleteSelected(true)}
-									aria-label='Verwijderen'
-									data-tooltip='Verwijderen (Del)'>
+									aria-label='Verwijderen'>
+									<ToolTip text='Verwijderen' keys='Del' />
 									<IconTrash />
 								</button>
 								<button
 									disabled={selectedIds.length === 0 && !cropContext}
 									onClick={duplicateSelected}
-									aria-label='Dupliceren'
-									data-tooltip='Dupliceren (Ctrl+D)'>
+									aria-label='Dupliceren'>
+									<ToolTip text='Dupliceren' keys='Ctrl+D' />
 									<IconCopy />
 								</button>
 							</div>
@@ -1192,14 +1196,14 @@ export function GardenEditor(props: Props) {
 								aria-label='Ongedaan maken'>
 								<button
 									onClick={handleUndo}
-									aria-label='Ongedaan maken'
-									data-tooltip='Ongedaan maken (Ctrl+Z)'>
+									aria-label='Ongedaan maken'>
+									<ToolTip text='Ongedaan maken' keys='Ctrl+Z' />
 									<IconUndo />
 								</button>
 								<button
 									onClick={handleRedo}
-									aria-label='Opnieuw'
-									data-tooltip='Opnieuw (Ctrl+Y)'>
+									aria-label='Opnieuw'>
+									<ToolTip text='Opnieuw' keys='Ctrl+Y' />
 									<IconRedo />
 								</button>
 							</div>
@@ -1211,8 +1215,8 @@ export function GardenEditor(props: Props) {
 									className={snap ? 'tool-active' : ''}
 									onClick={toggleSnap}
 									aria-label='Magnetisch uitlijnen'
-									aria-pressed={snap}
-									data-tooltip='Magnetisch uitlijnen (S)'>
+									aria-pressed={snap}>
+									<ToolTip text='Magnetisch uitlijnen' keys='S' />
 									<FaIcon cls='fa-solid fa-magnet' />
 								</button>
 							</div>
@@ -1291,14 +1295,13 @@ export function GardenEditor(props: Props) {
 				</div>
 			) : editorTab === 'gewassen' ? (
 				<div className='shop-scroll' key='gewassen'>
-					<div className='shop-page cal-page'>
-						<PlantCatalog
-							catalog={catalog}
-							onAdd={onAddCropToCatalog}
-							onUpdate={onUpdateCropInCatalog}
-							onDelete={onRemoveCropFromCatalog}
-						/>
-					</div>
+					<PlantCatalog
+						catalog={catalog}
+						onAdd={onAddCropToCatalog}
+						onUpdate={onUpdateCropInCatalog}
+						onDelete={onRemoveCropFromCatalog}
+					/>
+					<PageLand />
 				</div>
 			) : editorTab === 'kalender' ? (
 				<div className='shop-scroll' key='kalender'>
@@ -1311,6 +1314,7 @@ export function GardenEditor(props: Props) {
 						onRemoveSowing={onRemoveSowing}
 						onLocateCrop={handleLocateCrop}
 					/>
+					<PageLand />
 				</div>
 			) : editorTab === 'oogst' ? (
 				<div className='shop-scroll' key='oogst'>
@@ -1321,6 +1325,7 @@ export function GardenEditor(props: Props) {
 						onUpdate={onUpdateHarvest}
 						onRemove={onRemoveHarvest}
 					/>
+					<PageLand />
 				</div>
 			) : editorTab === 'taken' ? (
 				<div className='shop-scroll' key='taken'>
@@ -1335,6 +1340,7 @@ export function GardenEditor(props: Props) {
 						onRemove={onRemoveTodo}
 						onLocateElement={handleLocateElement}
 					/>
+					<PageLand />
 				</div>
 			) : editorTab === 'uitgaven' ? (
 				<div className='shop-scroll' key='uitgaven'>
@@ -1350,6 +1356,7 @@ export function GardenEditor(props: Props) {
 						onUpdateIncome={onUpdateIncome}
 						onRemoveIncome={onRemoveIncome}
 					/>
+					<PageLand />
 				</div>
 			) : editorTab === 'instellingen' ? (
 				<div className='shop-scroll settings-scroll' key='instellingen'>
@@ -1371,6 +1378,7 @@ export function GardenEditor(props: Props) {
 							onDeleteGarden={onDeleteGarden}
 						/>
 					</div>
+					<PageLand />
 				</div>
 			) : (
 				<div className='shop-scroll' key='boodschappen'>
@@ -1383,6 +1391,7 @@ export function GardenEditor(props: Props) {
 					onRemove={onRemoveShopping}
 					onToggleDone={onToggleShoppingDone}
 				/>
+					<PageLand />
 				</div>
 			)}
 			{toast && (
