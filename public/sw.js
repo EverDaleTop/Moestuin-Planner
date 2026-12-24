@@ -23,6 +23,8 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Matomo is een losse PHP-app: nooit onderscheppen of cachen.
+  if (url.pathname === "/piwik" || url.pathname.startsWith("/piwik/")) return;
   // API en realtime nooit cachen.
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws")) return;
 
