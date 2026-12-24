@@ -11848,9 +11848,11 @@ button.task-pick.is-active, button.task-pick.is-active:hover:not(:disabled) { ba
 /* de pagina vult de hoogte, zodat de moestuin altijd onderaan staat */
 .shop-scroll, .legal-shell { display: flex; flex-direction: column; }
 .shop-scroll > :not(.land) { flex: 1 0 auto; width: 100%; }
+/* De strook ligt achter de inhoud, maar voor de lucht van de pagina zelf. */
+.shop-scroll, .gl-wrap, .pf-page, .legal-shell { isolation: isolate; }
 /* Planten mogen boven de strook uitkomen: ze veren bij het opkomen iets door, en
    op brede schermen is de strook lager dan de tekening. */
-.land { flex: none; overflow-x: clip; overflow-y: visible; background: linear-gradient(transparent 60px, var(--as-soil-deep) 60px); }
+.land { position: relative; z-index: -1; flex: none; overflow-x: clip; overflow-y: visible; background: linear-gradient(transparent 60px, var(--as-soil-deep) 60px); }
 .land-art { display: block; overflow: visible; width: 100%; height: 210px; background: var(--as-sky); transition: background-color 0.6s ease; }
 [data-theme="dark"] .land-crops { filter: brightness(0.82); }
 .land .legal-footer {
