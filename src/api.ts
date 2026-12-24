@@ -84,14 +84,6 @@ export const api = {
     });
   },
 
-  /** Wissel een Supabase access-token in voor een lokale app-sessie. */
-  async loginWithSupabase(accessToken: string): Promise<{ user: User; token: string }> {
-    return req("/auth/supabase", {
-      method: "POST",
-      body: JSON.stringify({ accessToken }),
-    });
-  },
-
   async logout(): Promise<void> {
     try {
       await req("/auth/logout", { method: "POST" });
