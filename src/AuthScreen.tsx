@@ -102,8 +102,8 @@ export function AuthScreen({ theme, onToggleTheme, onAuthed }: Props) {
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim();
 
-  // Directe Google-login via Google Identity Services. Geen Supabase Auth meer:
-  // de browser krijgt een Google ID-token en de backend verifieert die.
+  // Directe Google-login via Google Identity Services.
+  // De browser krijgt een Google ID-token en de backend verifieert die.
   // Pas na een klik laden: het script stuurt gegevens naar Google en zet een
   // cookie. Zie ook /cookies en /privacy.
   useEffect(() => {

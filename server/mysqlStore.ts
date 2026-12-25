@@ -1,11 +1,12 @@
 /**
  * MySQL/MariaDB-persistentie voor Oogstplan.
  *
- * Activeren met DATA_STORE=mysql en de DB_*-variabelen uit .env.example.
+ * Activeren met DATA_STORE=mysql en de DB_*-variabelen (zie HOSTING.md).
  * De tabellen worden bij de eerste start automatisch aangemaakt
  * (CREATE TABLE IF NOT EXISTS); daarna is het een no-op.
  */
-import { createPool, type Pool, type PoolOptions, type RowDataPacket } from "mysql2/promise";
+import { promises as fs } from "node:fs";
+import { createConnection, createPool, type Pool, type PoolOptions, type RowDataPacket } from "mysql2/promise";
 import type { Crop, Garden } from "../src/types.ts";
 import { DEFAULT_CROP_CATALOG, dedupeCatalog } from "../src/storage.ts";
 import { normalizeGarden } from "../src/sync.ts";
@@ -13,7 +14,7 @@ import { randomToken } from "./auth.ts";
 import type { DataStore } from "./db.ts";
 import type { Session, StoredUser } from "./types.ts";
 
-const SCHEMA: string[] = [
+export const SCHEMA: string[] = [
   `CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(32) NOT NULL PRIMARY KEY,
     username_lower VARCHAR(64) NOT NULL,
@@ -58,7 +59,7 @@ const SCHEMA: string[] = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
-function normalizeStoredGarden(g: any): Garden {
+export function normalizeStoredGarden(g: any): Garden {
   return normalizeGarden({
     ...g,
     // Oude documenten kunnen een lege of ontbrekende catalogus hebben.
@@ -83,6 +84,21 @@ function parseJson<T>(raw: unknown): T {
   return raw as T;
 }
 
+function connectionOptions() {
+  return {
+    host: process.env.DB_HOST || "127.0.0.1",
+    port: Number(process.env.DB_PORT || 3306),
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD ?? "",
+    database: process.env.DB_NAME,
+    charset: "utf8mb4",
+    ...(process.env.DB_SOCKET ? { socketPath: process.env.DB_SOCKET } : {}),
+    ...(process.env.DB_SSL === "true" || process.env.DB_SSL === "1"
+      ? { ssl: { rejectUnauthorized: false } }
+      : {}),
+  };
+}
+
 export class MysqlStore implements DataStore {
   private readonly pool: Pool;
 
@@ -97,22 +113,12 @@ export class MysqlStore implements DataStore {
   static async openFromEnv(): Promise<MysqlStore | null> {
     if (!this.isConfigured()) return null;
 
-    const useSocket = Boolean(process.env.DB_SOCKET);
     const options: PoolOptions = {
-      host: process.env.DB_HOST || "127.0.0.1",
-      port: Number(process.env.DB_PORT || 3306),
-      user: process.env.DB_USER,
-      password: process.env.DB_PASSWORD ?? "",
-      database: process.env.DB_NAME,
+      ...connectionOptions(),
       waitForConnections: true,
       connectionLimit: Number(process.env.DB_POOL_SIZE || 5),
       maxIdle: Number(process.env.DB_POOL_SIZE || 5),
       idleTimeout: 60_000,
-      charset: "utf8mb4",
-      ...(useSocket ? { socketPath: process.env.DB_SOCKET } : {}),
-      ...(process.env.DB_SSL === "true" || process.env.DB_SSL === "1"
-        ? { ssl: { rejectUnauthorized: false } }
-        : {}),
     };
 
     const pool = createPool(options);
@@ -144,6 +150,31 @@ export class MysqlStore implements DataStore {
         "INSERT INTO app_state (state_key, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE state_key = state_key",
         [key, JSON.stringify(value)]
       );
+    }
+  }
+
+  /**
+   * Leest een export van `npm run db:export` één keer in en verwijdert het bestand daarna.
+   * Alles of niets: bij een fout start de server niet en blijft de database ongewijzigd.
+   */
+  static async importFile(file: string): Promise<void> {
+    const exists = () => fs.access(file).then(() => true, () => false);
+    if (!(await exists())) return;
+    const conn = await createConnection({ ...connectionOptions(), multipleStatements: true });
+    try {
+      // De host kan meerdere processen tegelijk starten; er mag er maar één importeren.
+      const [lock] = await conn.query<RowDataPacket[]>("SELECT GET_LOCK('oogstplan_import', 60) AS ok");
+      if (lock[0].ok !== 1) throw new Error("Import: een ander proces is nog bezig.");
+      if (!(await exists())) return;
+      const [rows] = await conn.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM users");
+      if (Number(rows[0].n) > 0) {
+        throw new Error("Import gestopt: er staan al accounts in de database.");
+      }
+      await conn.query(await fs.readFile(file, "utf8"));
+      await fs.unlink(file);
+      console.log("Import van bestaande gegevens is klaar.");
+    } finally {
+      conn.destroy(); // rolt een halve import terug en geeft het slot vrij
     }
   }
 

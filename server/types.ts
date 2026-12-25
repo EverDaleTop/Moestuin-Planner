@@ -1,13 +1,13 @@
 import type { Crop, Garden, User } from "../src/types.ts";
 
 export interface StoredUser extends User {
-  /** null voor OAuth-accounts (Google / Supabase) zonder wachtwoord */
+  /** null voor Google-accounts zonder wachtwoord */
   passwordHash: string | null;
   email?: string | null;
   avatarUrl?: string | null;
-  /** waarmee is dit account aangemaakt: local | google | supabase */
-  provider?: "local" | "google" | "supabase";
-  /** externe id bij de provider (Google sub / Supabase user id) */
+  /** waarmee is dit account aangemaakt: local | google */
+  provider?: "local" | "google";
+  /** externe id bij de provider (Google sub) */
   providerId?: string | null;
 }
 

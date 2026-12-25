@@ -19,6 +19,8 @@ De tabellen hoef je niet handmatig aan te maken. De server doet dat bij de eerst
 
 ## 2. Node.js-app aanmaken
 
+Heb je al gegevens in Supabase of JSON? Volg dan eerst hoofdstuk 5.
+
 1. Ga in DirectAdmin naar **Extra Features → Setup Node.js App**.
 2. Kies **Create Application**.
 3. Kies Node.js 20 of 22.
@@ -45,7 +47,7 @@ VITE_GOOGLE_CLIENT_ID=...apps.googleusercontent.com
 
 ### Google-login
 
-De app gebruikt directe Google-login via Google Identity Services, zonder Supabase Auth.
+De app gebruikt directe Google-login via Google Identity Services.
 
 Zet in Google Cloud Console bij je OAuth Client ID (type Web):
 
@@ -108,44 +110,31 @@ Daarna staan deze tabellen in de database:
 
 ## 5. Bestaande data overzetten
 
-### Van lokale JSON
+De database is alleen op de host zelf bereikbaar. De server leest de data daarom zelf één keer in:
 
 ```bash
-SOURCE_STORE=json DATA_FILE=./data/db.json npm run db:migrate
+node scripts/deploy.mjs --import-data
 ```
 
-### Van Supabase
+Dit exporteert Supabase (keys in `.env`) naar `data/oogstplan-import.sql`, zet dat bestand met de
+nieuwe code op de host en herstart. De server laadt het in de lege database en verwijdert het.
+Gelukt bij `IMPORT_OK`. Staan er al accounts in de database, dan start de server niet en verandert
+er niets; doe dan `npm run deploy:rollback` en verwijder het bestand van de host.
 
-```bash
-SOURCE_STORE=supabase \
-SUPABASE_URL=https://jouw-project.supabase.co \
-SUPABASE_SERVICE_ROLE_KEY=... \
-npm run db:migrate
-```
-
-De migratie vult dezelfde MySQL-database die in `.env` staat. Maak eerst een backup.
+- Alleen het bestand maken: `npm run db:export`, of van JSON: `npm run db:export -- data/db.json`.
+- Verwijder daarna ook het lokale bestand: er staan wachtwoordhashes en sessies in.
 
 ## 6. Lokaal ontwikkelen
-
-Er is één `.env` voor lokaal en productie.
-
-Lokaal:
-
-- `DATA_STORE=auto`
-- `NODE_ENV` leeg laten
-- Supabase-keys blijven ingevuld
-
-De server kiest lokaal dan automatisch Supabase. In productie zet je
-`NODE_ENV=production` in DirectAdmin; dan kiest dezelfde `.env` automatisch MySQL.
 
 ```bash
 npm install
 npm run dev
 ```
 
-De frontend draait via Vite en de server automatisch op poort 3101.
+De frontend draait via Vite en de server automatisch op poort 3101. Met `DATA_STORE=auto` en
+zonder `NODE_ENV` gebruikt de server lokaal `data/db.json`, los van de live gegevens.
 
-Wil je lokaal toch MySQL testen, zet dan in `.env` tijdelijk:
+Wil je lokaal MySQL testen, zet dan in `.env` tijdelijk:
 
 ```env
 DATA_STORE=mysql
@@ -157,23 +146,6 @@ DB_PASSWORD=
 ```
 
 En zet daarna `DATA_STORE` weer terug op `auto`.
-
-### Lokaal tegen de productiedatabase
-
-Dit kan, maar elke wijziging is direct live. Gebruik bij voorkeur een SSH-tunnel:
-
-```bash
-ssh -N -L 3307:127.0.0.1:3306 GEBRUIKER@JOUWDOMEIN.nl
-```
-
-Zet lokaal in `.env`:
-
-```env
-DB_HOST=127.0.0.1
-DB_PORT=3307
-```
-
-Gebruik dit alleen voor debuggen. Voor normale ontwikkeling kun je beter een lokale kopie van de database maken met `mysqldump` en die lokaal importeren.
 
 ## 7. Belangrijk
 

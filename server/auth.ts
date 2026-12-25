@@ -55,7 +55,7 @@ export class AuthService {
   }
 
   /**
-   * Login of registratie via Google / Supabase OAuth.
+   * Login of registratie via Google.
    * Wordt aangeroepen nadat de ID/access-token al geverifieerd is in routes.ts.
    */
   async loginWithOAuth(profile: {
@@ -63,7 +63,7 @@ export class AuthService {
     name?: string;
     avatarUrl?: string | null;
     providerId?: string | null;
-    provider?: "google" | "supabase";
+    provider?: "google";
   }): Promise<{ user: StoredUser; session: Session }> {
     const email = profile.email.trim().toLowerCase();
     if (!email || !email.includes("@")) throw new Error("Geen geldig e-mailadres van Google ontvangen.");

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JsonStore, type DataStore } from "./db.ts";
+import { MysqlStore } from "./mysqlStore.ts";
 import { AuthService } from "./auth.ts";
 import { createRouter } from "./routes.ts";
 import { WsHub } from "./ws.ts";
@@ -11,6 +12,8 @@ import { WsHub } from "./ws.ts";
 // Ingebakken door scripts/build-server.mjs; bewijst na een deploy welke build draait.
 declare const __BUILD_ID__: string | undefined;
 const BUILD_ID = typeof __BUILD_ID__ === "undefined" ? "dev" : __BUILD_ID__;
+// De host zet NODE_ENV niet; een gebouwde server is altijd productie.
+const PRODUCTION = process.env.NODE_ENV === "production" || typeof __BUILD_ID__ !== "undefined";
 const STARTED_AT = new Date().toISOString();
 
 const currentDir =
@@ -25,61 +28,25 @@ const DATA_FILE = process.env.DATA_FILE ?? path.join(currentDir, "..", "data", "
 
 async function openStore(): Promise<{ store: DataStore; label: string }> {
   const mode = (process.env.DATA_STORE ?? "").trim().toLowerCase();
-  const mysqlInfo = (await import("./mysqlStore.ts")).MysqlStore;
-
-  const openMysql = async () => {
-    const store = await mysqlInfo.openFromEnv();
-    if (!store) {
-      throw new Error(
-        "MySQL is gekozen, maar DB_NAME en DB_USER ontbreken."
-      );
-    }
-    return store;
-  };
-
-  const openSupabase = async () => {
-    const { SupabaseStore } = await import("./supabaseStore.ts");
-    return SupabaseStore.fromEnv();
-  };
-
-  // auto: lokaal Supabase, productie MySQL (NODE_ENV=production).
-  if (mode === "auto") {
-    if (process.env.NODE_ENV === "production") {
-      return { store: await openMysql(), label: `MySQL (${process.env.DB_NAME})` };
-    }
-    const supabaseStore = await openSupabase();
-    if (supabaseStore) return { store: supabaseStore, label: "Supabase" };
-    return { store: await JsonStore.open(DATA_FILE), label: DATA_FILE };
+  if (!["", "auto", "mysql", "json"].includes(mode)) {
+    throw new Error(`Onbekende DATA_STORE: ${mode}. Gebruik auto, mysql of json.`);
   }
 
-  if (mode === "mysql" || (!mode && mysqlInfo.isConfigured())) {
-    return { store: await openMysql(), label: `MySQL (${process.env.DB_NAME})` };
-  }
+  // auto: productie MySQL, lokaal de JSON-file.
+  // Productie valt nooit stil terug op JSON: de site zou dan leeg lijken.
+  const useMysql =
+    mode === "mysql" ||
+    (mode !== "json" && PRODUCTION) ||
+    (!mode && MysqlStore.isConfigured());
+  if (!useMysql) return { store: await JsonStore.open(DATA_FILE), label: DATA_FILE };
 
-  if (mode === "json") {
-    return { store: await JsonStore.open(DATA_FILE), label: DATA_FILE };
-  }
-
-  if (mode === "supabase" || !mode) {
-    const supabaseStore = await openSupabase();
-    if (supabaseStore) return { store: supabaseStore, label: "Supabase" };
-    if (mode === "supabase") {
-      throw new Error(
-        "DATA_STORE=supabase is gezet, maar SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY ontbreken."
-      );
-    }
-  }
-
-  if (mode && mode !== "supabase") {
-    throw new Error(`Onbekende DATA_STORE: ${mode}. Gebruik auto, mysql, json of supabase.`);
-  }
-
-  return { store: await JsonStore.open(DATA_FILE), label: DATA_FILE };
+  const store = await MysqlStore.openFromEnv();
+  if (!store) throw new Error("MySQL is gekozen, maar DB_NAME en DB_USER ontbreken.");
+  await MysqlStore.importFile(path.join(currentDir, "..", "data", "oogstplan-import.sql"));
+  return { store, label: `MySQL (${process.env.DB_NAME})` };
 }
 
 async function main(): Promise<void> {
-  // Data-opslag: expliciet via DATA_STORE, anders automatisch MySQL (als
-  // DB-vars bestaan), Supabase, of de lokale JSON-file.
   const { store, label } = await openStore();
   console.log(`Data: ${label}`);
   const auth = new AuthService(store);
@@ -134,7 +101,7 @@ async function main(): Promise<void> {
   });
 
   const shutdown = () => {
-    // SupabaseStore heeft geen flush; JsonStore wel.
+    // MysqlStore heeft geen flush; JsonStore wel.
     const maybeFlush = (store as { flush?: () => Promise<void> }).flush;
     if (maybeFlush) void maybeFlush.call(store).finally(() => process.exit(0));
     else process.exit(0);

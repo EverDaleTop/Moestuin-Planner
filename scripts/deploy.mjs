@@ -3,7 +3,8 @@
 //   node scripts/deploy.mjs            bouwen, uploaden, herstarten, controleren
 //   node scripts/deploy.mjs restart    alleen herstarten
 //   node scripts/deploy.mjs rollback   vorige server + index.html terugzetten
-// Vlaggen: --allow-dirty (niet-gecommitte code), --force (site is al stuk)
+// Vlaggen: --import-data (data/oogstplan-import.sql eenmalig in de lege database laden),
+//          --allow-dirty (niet-gecommitte code), --force (site is al stuk)
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -28,6 +29,8 @@ const HOST_KEYS = (
 ).split(",");
 const BACKUPS = "deploy-backup";
 const KEEP_BACKUPS = 5;
+
+const IMPORT_FILE = "data/oogstplan-import.sql";
 
 const sftp = new SftpClient();
 const git = (cmd) => execSync(`git ${cmd}`, { encoding: "utf8" }).trim();
@@ -136,25 +139,25 @@ async function backup(app) {
   return stamp;
 }
 
-async function uploadDist(app) {
-  const files = readdirSync("dist", { recursive: true })
+async function uploadDir(app, local) {
+  const files = readdirSync(local, { recursive: true })
     .map((f) => String(f).replaceAll("\\", "/"))
-    .filter((f) => statSync(join("dist", f)).isFile() && f !== "index.html");
+    .filter((f) => statSync(join(local, f)).isFile() && f !== "index.html");
   // Assets eerst; index.html volgt als laatste, zodat hij nooit naar iets ontbrekends wijst.
   files.sort((a, b) => Number(b.startsWith("assets/")) - Number(a.startsWith("assets/")));
 
   const remoteSizes = new Map();
   for (const dir of new Set(files.map((f) => path.posix.dirname(f)))) {
-    const remoteDir = join(app, "dist", dir);
+    const remoteDir = join(app, local, dir);
     if (!(await sftp.exists(remoteDir))) await sftp.mkdir(remoteDir, true);
     for (const f of await sftp.list(remoteDir)) remoteSizes.set(join(dir, f.name), f.size);
   }
   // Assets hebben een hash in de naam: zelfde naam en grootte = zelfde bestand.
   const todo = files.filter(
-    (f) => !(f.startsWith("assets/") && remoteSizes.get(f) === statSync(join("dist", f)).size)
+    (f) => !(f.startsWith("assets/") && remoteSizes.get(f) === statSync(join(local, f)).size)
   );
-  console.log(`Uploaden: ${todo.length} bestanden (${files.length - todo.length} stonden er al)`);
-  for (const f of todo) await replaceFile(join("dist", f), join(app, "dist", f));
+  console.log(`Uploaden: ${local}, ${todo.length} bestanden (${files.length - todo.length} stonden er al)`);
+  for (const f of todo) await replaceFile(join(local, f), join(app, local, f));
 }
 
 /** Rustig aan: hooguit 5 pogingen, zodat de host ons IP niet blokkeert. */
@@ -189,6 +192,8 @@ async function deploy() {
     throw new Error("VITE_GOOGLE_CLIENT_ID ontbreekt (.env): Google-login zou live stukgaan.");
   }
 
+  const importData = flags.has("--import-data");
+
   // Eerst host controleren, dan pas bouwen: fouten zijn zo snel zichtbaar.
   await connect();
   const app = await findApp();
@@ -203,7 +208,14 @@ async function deploy() {
 
   // Zelfde verbinding als hierboven: één login per deploy.
   console.log(`Back-up:    ${await backup(app)}`);
-  await uploadDist(app);
+  await uploadDir(app, "dist");
+  // De webserver serveert public/ zelf, vóór de Node-app: anders blijft daar een oude sw.js staan.
+  await uploadDir(app, "public");
+  if (importData) {
+    // Pas nu exporteren, zodat wijzigingen van zonet nog meegaan.
+    execSync("npm run db:export", options);
+    await replaceFile(IMPORT_FILE, join(app, IMPORT_FILE));
+  }
   await replaceFile("build/server.cjs", join(app, "build/server.cjs"));
   await replaceFile("dist/index.html", join(app, "dist/index.html"));
   await restart(app);
@@ -214,7 +226,16 @@ async function deploy() {
         `kijk daarna op ${SITE}/api/version (verwacht: ${id}). Site stuk? npm run deploy:rollback`
     );
   }
+  // De server verwijdert het bestand zodra alles erin staat.
+  if (importData) {
+    if (await sftp.exists(join(app, IMPORT_FILE))) throw new Error(`De import is niet uitgevoerd: ${IMPORT_FILE} staat nog op de host.`);
+    console.log("IMPORT_OK   gegevens staan in de database");
+  }
   if (!(await get("/")).ok) throw new Error("De server draait, maar de homepage geeft een fout. Overweeg npm run deploy:rollback");
+  const liveSw = await get("/sw.js").catch(() => null);
+  if (liveSw?.text !== readFileSync("dist/sw.js", "utf8")) {
+    console.warn("LET OP: de live sw.js is niet die van deze build. Controleer public/sw.js op de host.");
+  }
   console.log(`DEPLOY_OK   ${SITE} draait build ${id}`);
 }
 
